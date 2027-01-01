@@ -32,13 +32,13 @@ def create_tables():
 
 
 def database_status():
-    """Return "ok", "not configured" or "unavailable", without raising an error."""
+    """Return "ok" or a short description of the problem, without raising an error."""
     if not settings.database_url:
         return "not configured"
     try:
         with connect() as conn:
-            conn.execute("SELECT 1")
-        return "ok"
+            row = conn.execute("SELECT to_regclass('sessions') IS NOT NULL AS ready").fetchone()
+        return "ok" if row["ready"] else "tables missing"
     except psycopg.Error:
         return "unavailable"
 

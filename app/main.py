@@ -8,7 +8,7 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import auth, github, key_checks, sessions
+from app import auth, github_client, key_checks, sessions
 from app.config import settings
 from app.db import database_status
 from app.errors import AppError
@@ -43,6 +43,8 @@ def show_database_error(request: Request, error: psycopg.Error):
     # Log only the error type: the full message can include connection details.
     logger.error("Database error: %s", type(error).__name__)
     message = "We could not use our database just now. Please try again in a minute."
+    if isinstance(error, (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn)):
+        message = "Our database tables are missing or out of date. The site owner needs to run: python -m app.db"
     return templates.TemplateResponse(
         request, "error.html", {"message": message}, status_code=503
     )
@@ -60,7 +62,7 @@ def choose_repos(request: Request, verified: bool = False):
     session = sessions.get_session(request)
     if session is None:
         return _back_to_sign_in()
-    repos = github.get_public_repos(session["github_login"])
+    repos = github_client.get_public_repos(session["github_login"])
     return _repos_page(request, session, repos, session["selected_repos"], verified=verified)
 
 
@@ -70,7 +72,7 @@ def save_repos(request: Request, picked: list[str] = Form(default=[])):
     if session is None:
         return _back_to_sign_in()
 
-    repos = github.get_public_repos(session["github_login"])
+    repos = github_client.get_public_repos(session["github_login"])
     picked = list(dict.fromkeys(picked))  # Remove repeats, keep the order
     if not 1 <= len(picked) <= MAX_PICKS:
         return _repos_page(request, session, repos, picked, "Pick 1 or 2 repositories.")
@@ -111,7 +113,7 @@ def _repos_page(request, session, repos, checked, error="", verified=False):
             "checked": checked,
             "error": error,
             "verified": verified,
-            "list_is_full": len(repos) >= github.MAX_REPOS,
+            "list_is_full": len(repos) >= github_client.MAX_REPOS,
         },
         status_code=400 if error else 200,
     )

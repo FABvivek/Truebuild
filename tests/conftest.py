@@ -28,3 +28,4 @@ def database(ignore_real_settings, monkeypatch):
     with connect() as conn:
         conn.execute("DELETE FROM sessions WHERE github_login = 'test-user'")
         conn.execute("DELETE FROM key_checks WHERE github_login = 'test-user'")
+        conn.execute("DELETE FROM github_cache WHERE cache_key LIKE %s", ["%test-user%"])

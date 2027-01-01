@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
-from app import github, key_checks, sessions
+from app import github_client, key_checks, sessions
 from app.config import settings
 from app.errors import AppError
 from app.pages import templates
@@ -78,7 +78,7 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
     if error or not code:
         raise AppError("GitHub did not complete the sign-in. Please try again.")
 
-    user = github.get_signed_in_user(code, _callback_url())
+    user = github_client.get_signed_in_user(code, _callback_url())
     return _start_session(request, user, "/repos")
 
 
@@ -129,7 +129,7 @@ def show_key(request: Request):
 def check_profile(request: Request):
     browser_token = request.cookies.get(key_checks.COOKIE_NAME, "")
     check = key_checks.use_attempt(browser_token)
-    profile = github.get_profile(check["github_login"])
+    profile = github_client.get_profile(check["github_login"])
     if not key_checks.key_in_bio(check["key"], profile["bio"]):
         return _verify_page(request, check, not_found=True)
 

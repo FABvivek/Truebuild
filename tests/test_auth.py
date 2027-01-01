@@ -7,7 +7,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import key_checks
+from app import github_client, key_checks
 from app.config import settings
 from app.db import connect
 from app.main import app
@@ -66,7 +66,7 @@ class FakeGitHub:
 @pytest.fixture
 def github(monkeypatch):
     fake = FakeGitHub()
-    monkeypatch.setattr(httpx, "request", fake.request)
+    monkeypatch.setattr(github_client.http, "request", fake.request)
     return fake
 
 

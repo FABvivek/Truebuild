@@ -1,0 +1,407 @@
+"""Calls to GitHub. Every failure becomes an AppError with a clear message.
+
+To try it: python -m app.github_client OWNER/REPO CANDIDATE
+"""
+
+import math
+import re
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from http.cookiejar import CookieJar, DefaultCookiePolicy
+
+import httpx
+
+from app import cache
+from app.config import settings
+from app.errors import AppError
+
+MAX_REPOS = 100  # The most GitHub returns in one page
+MAX_COMMITS = 200
+COMMITS_PER_PAGE = 50
+MAX_COMMITS_WITH_FILES = 50
+MAX_FILES_PER_COMMIT = 300  # The most GitHub returns in one page
+
+# One shared client, so that many requests can reuse the same connections.
+# It retries when a connection cannot be opened. It never keeps cookies, because
+# requests for different visitors share it.
+http = httpx.Client(
+    transport=httpx.HTTPTransport(retries=2),
+    cookies=CookieJar(DefaultCookiePolicy(allowed_domains=[])),
+)
+
+
+class NotFound(AppError):
+    pass
+
+
+class PrivateRepo(AppError):
+    pass
+
+
+class RateLimited(AppError):
+    pass
+
+
+def _send(method, url, timeout=10, **options):
+    try:
+        response = http.request(method, url, timeout=timeout, **options)
+    except httpx.TimeoutException:
+        raise AppError("GitHub took too long to answer. Please try again.", 504)
+    except httpx.RequestError:
+        raise AppError("We could not reach GitHub. Please try again.", 502)
+
+    if response.status_code == 401:
+        raise AppError("GitHub did not accept this server's access. Please try again later.", 503)
+    if response.status_code == 404:
+        raise NotFound("GitHub could not find that page or user.", 404)
+    if _is_rate_limited(response):
+        raise _rate_limit_error(response.headers)
+    if response.status_code != 200:
+        raise AppError(f"GitHub returned an error ({response.status_code}). Please try again.", 502)
+
+    try:
+        return response.json()
+    except ValueError:
+        raise AppError("GitHub sent an answer we could not read. Please try again.", 502)
+
+
+def _is_rate_limited(response):
+    if response.status_code == 429:
+        return True
+    return response.status_code == 403 and (
+        response.headers.get("x-ratelimit-remaining") == "0"
+        or "retry-after" in response.headers
+        or "rate limit" in response.text.lower()
+    )
+
+
+def _rate_limit_error(headers):
+    """Say how long to wait, if GitHub told us."""
+    wait = "later"
+    try:
+        if "retry-after" in headers:
+            seconds = int(headers["retry-after"])
+        else:
+            seconds = int(headers["x-ratelimit-reset"]) - time.time()
+        wait = f"in about {max(1, math.ceil(seconds / 60))} min"
+    except (KeyError, ValueError):
+        pass
+    return RateLimited(f"GitHub's request limit was reached. Please try again {wait}.", 503)
+
+
+def _headers(token=None):
+    """Use the server's token, unless another one is given."""
+    token = token or settings.github_token
+    if not token:
+        raise AppError("This server is missing its GITHUB_TOKEN setting.", 503)
+    return {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+
+
+def _api_get(path, params=None, token=None):
+    return _send(
+        "GET",
+        f"https://api.github.com{path}",
+        headers=_headers(token),
+        params=params,
+        follow_redirects=True,  # GitHub redirects renamed repos
+    )
+
+
+def get_signed_in_user(code, redirect_uri):
+    """Swap GitHub's one-time code for the login name of the person signing in.
+
+    The access token exists only inside this function. We never return, store or log it.
+    """
+    try:
+        data = _send(
+            "POST",
+            "https://github.com/login/oauth/access_token",
+            headers={"Accept": "application/json"},
+            data={
+                "client_id": settings.github_client_id,
+                "client_secret": settings.github_client_secret,
+                "code": code,
+                "redirect_uri": redirect_uri,
+            },
+        )
+    except NotFound:
+        raise AppError("GitHub sign-in is not set up correctly on this server.", 503)
+    # GitHub answers 200 even when the code is wrong or expired.
+    if "access_token" not in data:
+        raise AppError("GitHub did not complete the sign-in. Please try again.")
+    user = _api_get("/user", token=data["access_token"])
+    return {"login": user["login"], "public_repos": user["public_repos"]}
+
+
+def get_profile(login):
+    """Read a profile straight from GitHub. Never cache this: the bio must be current."""
+    try:
+        profile = _api_get(f"/users/{login}")
+    except NotFound:
+        raise AppError(f"GitHub has no profile called {login}. Check your profile link.", 404)
+    return {
+        "login": profile["login"],
+        "bio": profile["bio"] or "",
+        "public_repos": profile["public_repos"],
+    }
+
+
+def get_public_repos(login):
+    """Return the user's own public repos, most recently updated first."""
+    repos = _api_get(
+        f"/users/{login}/repos",
+        {"type": "owner", "sort": "pushed", "per_page": MAX_REPOS},
+    )
+    return [
+        {
+            "full_name": repo["full_name"],
+            "name": repo["name"],
+            "url": repo["html_url"],
+            "description": repo["description"],
+            "language": repo["language"],
+            "fork": repo["fork"],
+            "updated": (repo["pushed_at"] or "")[:10],
+        }
+        for repo in repos
+        if not repo["private"]
+    ]
+
+
+# Everything we need to know about one repo
+
+
+def get_repo_data(full_name, candidate_login):
+    """Return a repo's details, files and commits, from our cache if it is fresh.
+
+    A commit's "files" is None when we did not fetch it, which is not the same as
+    an empty list. "warnings" says what is missing, so it is never shown as checked.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", full_name):
+        raise NotFound(f"{full_name} is not a valid repository name.", 404)
+
+    cache_key = f"repo:{full_name}:{candidate_login}".lower()
+    data = cache.get(cache_key)
+    if data is None:
+        data, complete = _fetch_repo_data(full_name, candidate_login)
+        if complete:  # Do not save a result with failed requests: try them again next time
+            cache.save(cache_key, data)
+    return data
+
+
+def _fetch_repo_data(full_name, candidate_login):
+    details = _get_details(full_name)
+    full_name = details["full_name"]  # The new name, if the repo was renamed
+    warnings = []
+
+    commits, total_commits, tree_sha = _get_commits(full_name)
+    if total_commits > len(commits):
+        warnings.append(f"Only the newest {len(commits)} of {total_commits} commits were read.")
+
+    files = []
+    if tree_sha:  # An empty repo has no tree
+        files, truncated = _get_files(full_name, tree_sha)
+        if truncated:
+            warnings.append("This repository is too large for GitHub to list every file.")
+
+    # Merge commits repeat changes from other commits, so we skip them.
+    chosen = [
+        commit
+        for commit in commits
+        if (commit["author_login"] or "").lower() == candidate_login.lower()
+        and not commit["is_merge"]
+    ][:MAX_COMMITS_WITH_FILES]
+    failed = _add_changed_files(full_name, chosen)
+    if failed:
+        warnings.append(f"Changed files could not be read for {failed} of {len(chosen)} commits.")
+    if any(len(commit["files"] or []) >= MAX_FILES_PER_COMMIT for commit in chosen):
+        warnings.append(f"Only the first {MAX_FILES_PER_COMMIT} files of very large commits were read.")
+
+    data = {
+        "details": details,
+        "is_empty": tree_sha is None,
+        "files": files,
+        "commits": commits,
+        "total_commits": total_commits,
+        "warnings": warnings,
+    }
+    return data, failed == 0
+
+
+def _get_details(full_name):
+    try:
+        repo = _api_get(f"/repos/{full_name}")
+    except NotFound:
+        # GitHub gives the same answer for both, so that it does not reveal private repos.
+        raise NotFound(f"We could not find {full_name}. It may be private, renamed or deleted.", 404)
+    if repo["private"]:
+        raise PrivateRepo(f"{full_name} is private. We only read public repositories.", 403)
+
+    parent = repo.get("parent")  # Only forks have one
+    return {
+        "full_name": repo["full_name"],
+        "url": repo["html_url"],
+        "description": repo["description"],
+        "language": repo["language"],
+        "stars": repo["stargazers_count"],
+        "created_at": repo["created_at"],
+        "updated_at": repo["updated_at"],  # Any change, such as a new star or description
+        "pushed_at": repo["pushed_at"],  # The last time code was pushed
+        "is_fork": repo["fork"],
+        "parent": parent
+        and {
+            "full_name": parent["full_name"],
+            "url": parent["html_url"],
+            "created_at": parent["created_at"],
+        },
+    }
+
+
+def _get_files(full_name, tree_sha):
+    """Return every file with its blob SHA. Identical files have identical SHAs."""
+    tree = _api_get(f"/repos/{full_name}/git/trees/{tree_sha}", {"recursive": "1"})
+    files = [
+        {"path": item["path"], "sha": item["sha"], "size": item.get("size", 0)}
+        for item in tree["tree"]
+        if item["type"] == "blob"  # Leave out folders and submodules
+    ]
+    return files, tree["truncated"]
+
+
+COMMITS_QUERY = """
+query($owner: String!, $name: String!, $count: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef {
+      target {
+        ... on Commit {
+          tree { oid }
+          history(first: $count, after: $after) {
+            totalCount
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              oid
+              url
+              authoredDate
+              committedDate
+              additions
+              parents { totalCount }
+              author { email user { login } }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def _get_commits(full_name):
+    """Return the newest commits, the total number, and the SHA of the newest file tree."""
+    owner, name = full_name.split("/")
+    commits, total, tree_sha, after = [], 0, None, None
+
+    while len(commits) < MAX_COMMITS:
+        variables = {"owner": owner, "name": name, "count": COMMITS_PER_PAGE, "after": after}
+        branch = _graphql(COMMITS_QUERY, variables)["repository"]["defaultBranchRef"]
+        if branch is None:  # No commits yet: the repo is empty
+            break
+        history = branch["target"]["history"]
+        total = history["totalCount"]
+        tree_sha = tree_sha or branch["target"]["tree"]["oid"]
+        commits += [_read_commit(node) for node in history["nodes"]]
+        if not history["pageInfo"]["hasNextPage"]:
+            break
+        after = history["pageInfo"]["endCursor"]
+
+    return commits, total, tree_sha
+
+
+def _read_commit(node):
+    author = node["author"] or {}
+    user = author.get("user") or {}  # Missing when the email matches no GitHub account
+    return {
+        "sha": node["oid"],
+        "url": node["url"],
+        "author_login": user.get("login"),
+        "author_email": author.get("email"),
+        "authored_at": node["authoredDate"],
+        "committed_at": node["committedDate"],
+        "lines_added": node["additions"],
+        "is_merge": node["parents"]["totalCount"] > 1,
+        "files": None,
+    }
+
+
+def _graphql(query, variables):
+    answer = _send(
+        "POST",
+        "https://api.github.com/graphql",
+        timeout=20,  # Counting added lines can be slow
+        headers=_headers(),
+        json={"query": query, "variables": variables},
+    )
+    # GraphQL answers 200 even when something went wrong.
+    errors = answer.get("errors") or []
+    if any(error.get("type") == "RATE_LIMITED" for error in errors):
+        raise _rate_limit_error({})
+    if errors or not (answer.get("data") or {}).get("repository"):
+        raise AppError("GitHub could not read this repository's commits. Please try again.", 502)
+    return answer["data"]
+
+
+def _add_changed_files(full_name, commits):
+    """Fill in "files" for these commits, 8 at a time. Return how many failed."""
+    limit_reached = threading.Event()
+
+    def add_files(commit):
+        if limit_reached.is_set():
+            return  # More requests would only be refused
+        try:
+            answer = _api_get(f"/repos/{full_name}/commits/{commit['sha']}")
+        except RateLimited:
+            limit_reached.set()
+        except AppError:
+            pass  # Leaves "files" as None, which we count below
+        else:
+            commit["files"] = [_read_changed_file(file) for file in answer.get("files", [])]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(add_files, commits))
+    return sum(commit["files"] is None for commit in commits)
+
+
+def _read_changed_file(file):
+    return {
+        "path": file["filename"],
+        "sha": file["sha"],
+        "status": file["status"],
+        "lines_added": file["additions"],
+        "patch": file.get("patch"),  # GitHub leaves it out for binary and very large files
+    }
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        raise SystemExit("Usage: python -m app.github_client OWNER/REPO CANDIDATE")
+    try:
+        result = get_repo_data(sys.argv[1], sys.argv[2])
+    except AppError as error:
+        raise SystemExit(error.message)
+    repo = result["details"]
+    own = [c for c in result["commits"] if (c["author_login"] or "").lower() == sys.argv[2].lower()]
+    print(f"Repo:            {repo['full_name']}")
+    print(f"Stars:           {repo['stars']}")
+    print(f"Last push:       {repo['pushed_at']}")
+    print(f"Fork of:         {repo['parent']['full_name'] if repo['parent'] else 'not a fork'}")
+    print(f"Empty:           {result['is_empty']}")
+    print(f"Files:           {len(result['files'])}")
+    print(f"Commits read:    {len(result['commits'])} of {result['total_commits']}")
+    print(f"By {sys.argv[2]}: {len(own)}, adding {sum(c['lines_added'] for c in own)} lines")
+    print(f"With patches:    {sum(c['files'] is not None for c in own)}")
+    print(f"Warnings:        {result['warnings'] or 'none'}")

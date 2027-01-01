@@ -70,6 +70,14 @@ The tests that need a database are skipped unless `TEST_DATABASE_URL` points to 
 
 Both ways show that the visitor controls the GitHub account. They do not show who wrote the code.
 
+## What we read from GitHub
+
+`app/github_client.py` reads one public repository with the server's `GITHUB_TOKEN`: its details, stars, dates, fork parent, every file with its blob SHA, and the newest 200 commits. For up to 50 of the candidate's own commits, it also reads the changed files and patches. Results are saved in `github_cache` for 1 hour. To try it:
+
+```powershell
+.venv\Scripts\python -m app.github_client OWNER/REPO CANDIDATE
+```
+
 ## Deploy on Vercel
 
 1. Import the GitHub repo in Vercel. It finds the FastAPI app in `app/main.py`, so no start command is needed.
@@ -85,6 +93,10 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 - Both sample buttons are marked "Coming soon" and do nothing.
 - Only the 100 most recently updated repositories are listed, and only ones the user owns, not their organisations'.
 - The limit of 10 bio key checks is per browser. Clearing cookies gets around it, so it prevents accidents rather than deliberate abuse of our GitHub request limit.
+- Only the newest 200 commits on the default branch are read, so older work is not counted. The result says when this happens.
+- Commits are matched to the candidate by GitHub username. Commits made with an email that is not linked to their account are not counted as theirs.
+- Merge commits are listed, but their files are not read.
+- Saved GitHub results include commit authors' public email addresses. They are ignored after 1 hour, and deleted the next time a result is saved.
 - If the database is down, the home page still loads, but features that need saved data will not work.
 - Sessions last 24 hours. Expired ones are deleted the next time someone signs in.
 
