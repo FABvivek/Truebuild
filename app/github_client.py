@@ -15,6 +15,7 @@ from http.cookiejar import CookieJar, DefaultCookiePolicy
 import httpx
 
 from app import cache
+from app.code_lines import NOTEBOOK, count_notebook_lines
 from app.config import settings
 from app.errors import AppError
 from app.samples import SAMPLES
@@ -24,6 +25,8 @@ MAX_COMMITS = 200
 MAX_README_LENGTH = 20_000
 COMMITS_PER_PAGE = 50
 MAX_COMMITS_WITH_FILES = 50
+MAX_NOTEBOOKS = 10
+MAX_NOTEBOOK_SIZE = 10_000_000  # Bytes. Saved charts can make them large
 MAX_FILES_PER_COMMIT = 300  # The most GitHub returns in one page
 
 # One shared client, so that many requests can reuse the same connections.
@@ -216,7 +219,7 @@ def _read_repo(full_name, candidate_key, is_candidate):
 
     # Each candidate has their own copy, because it marks which commits are theirs.
     # Raise the version when the saved data changes shape, so old results are not used.
-    cache_key = f"repo:v6:{full_name.lower()}:{candidate_key}"
+    cache_key = f"repo:v7:{full_name.lower()}:{candidate_key}"
     data = cache.get(cache_key)
     if data is None:
         data, complete = _fetch_repo_data(full_name, is_candidate)
@@ -255,17 +258,20 @@ def _fetch_repo_data(full_name, is_candidate):
     if any(len(commit["files"] or []) >= MAX_FILES_PER_COMMIT for commit in chosen):
         warnings.append(f"Only the first {MAX_FILES_PER_COMMIT} files of very large commits were read.")
 
+    notebooks, all_notebooks_read = _get_notebooks(full_name, files, chosen)
+
     data = {
         "details": details,
         "is_empty": tree_sha is None,
         "files": files,
         "readme": readme,
         "languages": languages,
+        "notebooks": notebooks,
         "commits": commits,
         "total_commits": total_commits,
         "warnings": warnings,
     }
-    return data, failed == 0 and languages is not None
+    return data, failed == 0 and languages is not None and all_notebooks_read
 
 
 def _get_details(full_name):
@@ -325,6 +331,30 @@ def _decode(content):
     # PowerShell often saves files such as requirements.txt as UTF-16.
     encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
     return raw.decode(encoding, errors="replace").replace("\x00", "")  # Postgres cannot store NUL
+
+
+def _get_notebooks(full_name, files, commits):
+    """Return the lines of code in each notebook these commits changed, as it is now.
+
+    We save only the number, or None if a notebook could not be read. The second value
+    is False if a request failed, so that we try again next time.
+    """
+    changed = {file["path"] for commit in commits for file in commit["files"] or []}
+    notebooks = [
+        file for file in files if file["path"] in changed and file["path"].lower().endswith(NOTEBOOK)
+    ]
+    counts, all_read = {}, True
+    for file in notebooks[:MAX_NOTEBOOKS]:
+        counts[file["path"]] = None
+        if file["size"] > MAX_NOTEBOOK_SIZE:
+            continue
+        try:
+            counts[file["path"]] = count_notebook_lines(get_file_text(full_name, file["sha"]))
+        except AppError:
+            all_read = False
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            pass  # Not a valid notebook
+    return counts, all_read
 
 
 def _get_languages(full_name):

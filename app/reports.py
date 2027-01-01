@@ -16,7 +16,7 @@ from app.repo_summary import summarize
 from app.samples import SAMPLES
 from app.tech_stack import find_tech_stack
 
-REPORT_VERSION = 4  # Raise this when the saved report changes shape
+REPORT_VERSION = 5  # Raise this when the saved report changes shape
 OLDEST_VERSION = 2  # Our pages can still show reports from this version on
 REPORT_DAYS = 30
 SAMPLE_REUSE_MINUTES = 60  # Visitors share one sample report for this long
@@ -80,11 +80,12 @@ def build_repo(data):
         return file_url(url, version, path)
 
     result = scoring.score_repo(data, copied, flags)
-    for skill in result["skills"]:
-        skill["own_files"] = [file | {"url": link(file["path"])} for file in skill["own_files"]]
-        skill["quality_found"] = [
+    points = result["breakdown"]
+    if points:  # None when there is no code to score
+        points["own_files"] = [file | {"url": link(file["path"])} for file in points["own_files"]]
+        points["quality_found"] = [
             {"name": name, "path": path, "url": link(path), "points": scoring.QUALITY_POINTS[name]}
-            for name, path in skill["quality_found"].items()
+            for name, path in points["quality_found"].items()
         ]
 
     # Worked out after the score, which never sees it.
@@ -140,7 +141,7 @@ def summarize_result(result, flags):
     if others:
         sentence += ending
     if unfinished:
-        sentence += f", but {_name_checks(unfinished)} could not be completed"
+        sentence += f"{', and' if others else ', but'} {_name_checks(unfinished)} could not be completed"
     return sentence + "."
 
 

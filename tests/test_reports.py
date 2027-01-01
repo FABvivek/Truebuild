@@ -43,6 +43,7 @@ def make_data(stars=0, name="test-user/demo", message="Add <b>notes</b>"):
         "files": [{"path": path, "sha": path, "size": 10} for path in paths],
         "readme": None,
         "languages": {"Python": 100},
+        "notebooks": {},
         "commits": [{
             "sha": "abc123", "url": f"{URL}/commit/abc123", "message": message, "author_login": "test-user",
             "author_email": "private@example.com", "authored_at": "2026-12-20T10:00:00Z",
@@ -104,15 +105,15 @@ def open_report(client):
 # Evidence
 
 
-def test_every_skill_and_flag_links_to_github(github):
+def test_every_point_and_flag_links_to_github(github):
     github["copied"] = COPIES
     repo = reports.build_repo(make_data())
-    skill = repo["skills"][0]
-    assert {file["url"] for file in skill["own_files"]} == {
+    points = repo["breakdown"]
+    assert {file["url"] for file in points["own_files"]} == {
         f"{URL}/blob/abc123/app/notes.py", f"{URL}/blob/abc123/tests/test_notes.py"
     }
-    assert skill["days"][0]["commits"] == [{"url": f"{URL}/commit/abc123", "message": "Add <b>notes</b>"}]
-    assert skill["quality_found"] == [
+    assert points["days"][0]["commits"] == [{"url": f"{URL}/commit/abc123", "message": "Add <b>notes</b>"}]
+    assert points["quality_found"] == [
         {"name": "tests", "path": "tests/test_notes.py", "url": f"{URL}/blob/abc123/tests/test_notes.py",
          "points": 10}
     ]
@@ -130,11 +131,9 @@ def test_page_shows_links_but_no_emails_or_raw_html(client, github, session, sav
     assert "<b>" not in page
 
 
-def test_skill_without_own_code_links_to_the_repo(client, github, session, saved):
+def test_code_by_someone_else_is_said_clearly(client, github, session, saved):
     github["data"]["commits"][0]["by_candidate"] = False
-    page = open_report(client)
-    assert "No file here has enough" in page
-    assert f'<a href="{URL}" target="_blank" rel="noopener">See the repo</a>' in page
+    assert "has code, but we found none by the candidate" in open_report(client)
 
 
 # Which repos were chosen
@@ -192,6 +191,7 @@ def test_stars_never_change_the_result(github, copied):
         ("Strong evidence", ["green"], "Scored 75 out of 100."),
         ("Strong evidence", ["amber"], "Scored 75 out of 100, but the check0 check raised a flag."),
         ("Strong evidence", ["not_completed"], "Scored 75 out of 100, but the check0 check could not be completed."),
+        ("Strong evidence", ["amber", "not_completed"], "Scored 75 out of 100, but the check0 check raised a flag, and the check1 check could not be completed."),
         ("Flagged: copied or suspicious work", ["red", "amber"], "Reason 0, and the check1 check also raised a flag."),
         ("Flagged: copied or suspicious work", ["red"] * 3, "Reason 0, and the check1 and check2 checks also raised flags."),
         ("Flagged: copied or suspicious work", ["red"], "Reason 0."),
@@ -281,6 +281,31 @@ def test_wrong_and_expired_links_are_explained(client, database, github, session
         assert "may have expired" in response.text
 
 
+def test_report_with_one_score_for_each_language_still_opens(client, database, github):
+    share_id, report = reports.get_sample_report("aman")
+    repo = report["repos"][0]
+    points = repo.pop("breakdown")
+    repo |= {"main_skill": "Python", "skills": [points | {"skill": "Python"}]}
+    with connect() as conn:
+        old = Jsonb(report | {"version": 4})
+        conn.execute("UPDATE recruiter_profiles SET profile = %s WHERE share_id = %s", [old, share_id])
+    page = client.get(f"/p/{share_id}")
+    assert page.status_code == 200
+    assert "out of 100 for Python" in page.text
+    assert "app/notes.py" in page.text
+    assert reports.get_sample_report("aman")[0] != share_id  # Samples are made again
+
+
+def test_report_without_code_opens_and_shows_no_number(client, database, github):
+    github["data"]["files"] = [{"path": "README.md", "sha": "1", "size": 5}]
+    github["data"]["commits"][0]["files"] = []
+    share_id, _ = reports.get_sample_report("neha")
+    page = client.get(f"/p/{share_id}").text
+    assert "No code to score" in page
+    assert "out of 100" not in page
+    assert "No code to score" in client.get("/compare").text
+
+
 def test_report_from_before_the_tech_stack_still_opens(client, database, github):
     share_id, report = reports.get_sample_report("aman")
     del report["repos"][0]["tech_stack"]
@@ -289,7 +314,7 @@ def test_report_from_before_the_tech_stack_still_opens(client, database, github)
         conn.execute("UPDATE recruiter_profiles SET profile = %s WHERE share_id = %s", [old, share_id])
     page = client.get(f"/p/{share_id}")
     assert page.status_code == 200
-    assert "Score breakdown" in page.text
+    assert "Project score" in page.text
     assert "Tech stack found" not in page.text
     assert reports.get_sample_report("aman")[0] != share_id  # New visitors get a new report
 

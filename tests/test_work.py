@@ -49,6 +49,7 @@ def make_data(commits, **changes):
         "files": [{"path": "app/main.py", "sha": "1", "size": 1}, {"path": "LICENSE", "sha": "2", "size": 1}],
         "readme": None,
         "languages": {"Python": 100},
+        "notebooks": {},
         "commits": commits,
         "total_commits": len(commits),
         "warnings": [],
@@ -136,7 +137,7 @@ def test_github_error_is_shown_in_the_card(client, session, monkeypatch):
 
 
 SECTIONS = [
-    "out of 100 for Python", "Authenticity checks", "Score breakdown", "<h3>Skills</h3>",
+    "</strong> out of 100", "Authenticity checks", "<h3>Project score</h3>", "Languages on GitHub",
     "Tech stack found in this repo",
     "Repo facts",
 ]

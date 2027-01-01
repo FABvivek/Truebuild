@@ -188,6 +188,26 @@ def test_reads_a_file_in_common_encodings(github, encoding):
     assert github_client.get_file_text(REPO, "abc") == "fastapi==1.0"
 
 
+def add_notebook(github, text):
+    path = f"/repos/{REPO}"
+    github.tree["tree"].append({"path": "study.ipynb", "type": "blob", "sha": "nb", "size": 9})
+    changed = {"filename": "study.ipynb", "sha": "nb", "status": "added", "additions": 1, "patch": "+x"}
+    github.replies[f"{path}/commits/commit-1"] = httpx.Response(200, json={"files": [changed]})
+    content = base64.b64encode(text.encode()).decode()
+    github.replies[f"{path}/git/blobs/nb"] = httpx.Response(200, json={"content": content})
+
+
+def test_counts_notebook_code_and_survives_broken_ones(github):
+    assert read()["notebooks"] == {}
+    add_notebook(github, '{"cells": [{"cell_type": "code", "source": ["a = 1"], "outputs": []}]}')
+    assert read()["notebooks"] == {"study.ipynb": 1}
+    for broken in ["{", "[]", "{}", '{"cells": [5]}']:
+        add_notebook(github, broken)
+        assert read()["notebooks"] == {"study.ipynb": None}
+    github.replies[f"/repos/{REPO}/git/blobs/nb"] = httpx.Response(500)
+    assert read()["notebooks"] == {"study.ipynb": None}
+
+
 def test_empty_repo(github):
     github.commits = None
     data = read()

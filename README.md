@@ -114,7 +114,7 @@ To try it: `.venv\Scripts\python -m app.authenticity aman` (or `neha`, or `OWNER
 
 ## Score and status
 
-`app/scoring.py` scores the evidence for Python and JavaScript (including TypeScript) out of 100. The best skill is the main score.
+`app/scoring.py` gives each repository one project score out of 100, for the candidate's own work. It works the same way for every programming language. Two repositories get two scores, which are never averaged.
 
 | Part | Points | Rule |
 |---|---|---|
@@ -123,6 +123,10 @@ To try it: `.venv\Scripts\python -m app.authenticity aman` (or `neha`, or `OWNER
 | Quality | 25 | Tests 10, README with setup steps 5, dependency file 5, CI 5 |
 
 - **Only the candidate's own work counts.** Files matching an older repository earn nothing, and neither does a README, test or CI file that the candidate never changed.
+- **Code files** are recognised by their extension. The list is in `app/code_lines.py`: Python, JavaScript, TypeScript, Java, Kotlin, C, C++, C#, Go, Rust, PHP, Ruby, Swift, Dart, Scala, R, Lua, Elixir, Haskell, Shell, SQL, HTML, CSS, Vue, Svelte, Arduino, MATLAB, Solidity, Verilog, VHDL and a few more. Docs, config, data, generated and library files do not count.
+- **Comments** are left out using the rules of each language. If we do not know a language's comments, only blank lines are left out.
+- **Jupyter notebooks** count by the code cells in the current file, never the outputs. Each day the candidate committed to such a notebook is an active day.
+- **Tests, dependency files and setup commands** are recognised for the common languages, including tests written inside Rust files.
 - **Meaningful lines** are added or rewritten lines of code. Blank lines, comments, docstrings, whitespace-only changes, docs and config do not count.
 - **Small commits are never flagged.** They add up over the day.
 
@@ -131,6 +135,7 @@ The first status that fits is used, and always comes with a reason:
 | Status | Rule |
 |---|---|
 | Flagged: copied or suspicious work | One red flag or two amber flags, whatever the score |
+| No code to score | The repository has no code files. It gets no number |
 | Strong evidence | 65 or more |
 | Needs attention | 35-64 |
 | Flagged: too little evidence | Below 35 |
@@ -152,11 +157,11 @@ To try it: `.venv\Scripts\python -m app.scoring neha` (or `aman`, or `OWNER/REPO
 
 ## Skill report and share link
 
-`/work` and the sample pages show the report for each chosen repository: result, authenticity checks, score breakdown, skills, tech stack and repo facts. `app/reports.py` builds it from the checks and the score.
+`/work` and the sample pages show the report for each chosen repository: result, authenticity checks, project score with GitHub's languages beside it, tech stack and repo facts. `app/reports.py` builds it from the checks and the score.
 
 **Create a share link** saves the same report in `recruiter_profiles` under a random ID, and opens it at `/p/SHARE-ID`. Recruiters need no account, and opening a report makes no calls to GitHub.
 
-- **Evidence:** every skill and flag links to a file, commit or repository on GitHub. Links to the candidate's files point to the version we read.
+- **Evidence:** every point and flag links to a file, commit or repository on GitHub. Links to the candidate's files point to the version we read.
 - **Choice of repositories:** the report says how many of their public repositories the candidate chose, and that the others were not checked.
 - **Stars** show popularity, not skill, and `score_repo` never uses them. A count of 0 is hidden, except next to the earlier repository that files match.
 - **Last updated** is the date code was last pushed. GitHub's own "updated" date also changes when someone adds a star.
@@ -200,6 +205,9 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 - It can miss an original that has a different name, is not among the 5 repositories compared, or has changed its files since. Private repositories and other sites are not searched.
 - The score measures how much evidence we can see, not code quality or talent. The thresholds are our own judgement and have not been tested against hiring results.
 - Only the newest 50 of the candidate's commits are read for the score. Very large file changes are not shown by GitHub, so they earn nothing. The result says when this happens.
+- A notebook's score uses all the code in it now, even if someone else wrote part of it, and its active days include days when only the outputs changed. At most 10 notebooks are read.
+- A language whose file extension is not in our list is not scored.
+- HTML and CSS count as code, so a page exported from a design tool can earn points.
 - Commit dates come from Git and can be changed by the author. Days are counted in UTC.
 - A match does not say why files are the same. Forks, shared templates and work moved between accounts also match, so a person should always look.
 - If the database is down, the home page still loads, but features that need saved data will not work.

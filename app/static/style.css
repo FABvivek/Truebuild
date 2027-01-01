@@ -188,6 +188,7 @@ summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text
 .candidate { margin-bottom: 0.25rem; font-size: 2.25rem; line-height: 1.1; }
 .score { color: var(--muted); }
 .score strong { display: block; color: var(--text); font-size: clamp(6rem, 18vw, 10rem); line-height: 0.85; letter-spacing: -0.03em; }
+.score .no-number { font-size: 3rem; line-height: 1; letter-spacing: 0; }
 .reason { font-size: 1.25rem; line-height: 1.5; }
 .words { display: grid; align-content: start; gap: 0.875rem; }
 
@@ -202,11 +203,12 @@ summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text
 .status.strong, .level-green { color: var(--strong); }
 .status.attention, .level-amber { color: var(--attention); }
 .status.copied, .level-red { color: var(--copied); }
+.status.no-code { color: var(--muted); }
 .status.little, .level-not_completed, .level-too_small { color: var(--little); }
 
-.checks, .skills, .commits { padding: 0; list-style: none; }
-.checks > li, .skills > li, .commits > li { padding: 1rem 0; border-top: 1px solid var(--line); }
-.checks > li:first-child, .skills > li:first-child { padding-top: 0; border-top: 0; }
+.checks, .commits { padding: 0; list-style: none; }
+.checks > li, .commits > li { padding: 1rem 0; border-top: 1px solid var(--line); }
+.checks > li:first-child { padding-top: 0; border-top: 0; }
 .checks p { margin: 0 0 0.25rem; }
 .checks .check-name { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.5rem; max-width: none; }
 .files a { font: 0.9375rem var(--mono); }
@@ -222,6 +224,10 @@ summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text
 .tech { display: grid; gap: 1.5rem 2rem; margin: 0 0 1.5rem; }
 .tech dt { margin-bottom: 0.25rem; color: var(--muted); }
 .tech dd { margin: 0; padding: 0.25rem 0; }
+
+.with-languages { display: grid; gap: 2rem 3rem; }
+.with-languages > div { min-width: 0; }
+.languages ul { margin-bottom: 1rem; padding: 0; list-style: none; }
 
 .repo-facts { margin: 0; padding: 1.25rem 0; border-top: 1px solid var(--line); }
 .repo-facts > summary { font-weight: 600; }
@@ -266,6 +272,7 @@ code { font: 0.9375rem var(--mono); }
   .result { grid-template-columns: 15rem 1fr; align-items: start; padding-bottom: 3.5rem; }
   .part { grid-template-columns: 15rem 1fr; padding: 2.5rem 0; }
   .tech { grid-template-columns: 1fr 1fr; }
+  .with-languages:has(.languages) { grid-template-columns: 1fr 13rem; }
   .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; }
   .columns .result { grid-template-columns: 1fr; }
 }

@@ -1,8 +1,9 @@
-"""Scores the evidence for Python and JavaScript skills in one repo, out of 100.
+"""Scores the evidence for a candidate's own work in one repo, out of 100.
 
-Own files (50) + work over time (25) + quality (25). Only files that the candidate
-changed, and that do not match an older repo, can earn points. The score says how
-much evidence there is, not how good the person is.
+Own files (50) + work over time (25) + quality (25). It works the same way for every
+programming language. Only files that the candidate changed, and that do not match an
+older repo, can earn points. The score says how much evidence there is, not how good
+the person is.
 
 To try it: python -m app.scoring aman
            python -m app.scoring OWNER/REPO
@@ -14,7 +15,7 @@ from collections import Counter
 from pathlib import PurePosixPath
 
 from app.authenticity import check_copied_files, is_own_code, load_repo, run_checks
-from app.code_lines import count_meaningful_lines
+from app.code_lines import CODE_FILES, NOTEBOOK, count_meaningful_lines
 from app.errors import AppError
 
 POINTS_PER_FILE, MAX_FILE_POINTS = 10, 50
@@ -23,23 +24,39 @@ MIN_LINES = 10  # For a meaningful file, and for an active day
 QUALITY_POINTS = {"tests": 10, "README with setup steps": 5, "dependency file": 5, "CI": 5}
 STRONG, ATTENTION = 65, 35
 
-SKILLS = {
-    "Python": (".py",),
-    "JavaScript": (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"),  # Includes TypeScript
-}
-DEPENDENCY_FILES = {
-    "Python": r"requirements[\w.-]*\.txt|pyproject\.toml|pipfile|setup\.py|setup\.cfg|environment\.ya?ml",
-    "JavaScript": r"package\.json",
-}
+COPIED = "Flagged: copied or suspicious work"
+NO_CODE = "No code to score"
+
+# All of these are matched against names in lower case, except TEST_CLASSES.
+DEPENDENCY_FILES = re.compile(
+    r"requirements[\w.-]*\.txt|pyproject\.toml|pipfile|setup\.py|setup\.cfg|environment\.ya?ml"  # Python
+    r"|package\.json|deno\.jsonc?"  # JavaScript
+    r"|cargo\.toml|go\.mod|composer\.json|gemfile|.+\.gemspec|pubspec\.yaml"
+    r"|pom\.xml|build\.gradle(\.kts)?|build\.sbt"  # Java, Kotlin, Scala
+    r"|.+\.(cs|fs)proj|cmakelists\.txt|makefile|conanfile\.(txt|py)|vcpkg\.json|platformio\.ini"  # .NET, C, C++
+    r"|package\.swift|podfile|mix\.exs|description|renv\.lock|.+\.cabal|stack\.yaml|project\.toml|foundry\.toml"
+)
 CI_FILES = r"\.github/workflows/[^/]+\.ya?ml|\.gitlab-ci\.yml|\.circleci/config\.yml|\.travis\.yml|azure-pipelines\.yml|jenkinsfile"
-CONFIG_FILES = r"(setup|conf|config|settings)\.(py|js|ts)|.+\.config\.\w+|\..+rc\.\w+"
+CONFIG_FILES = r"(conf|config|settings)\.\w+|setup\.(py|js|ts)|.+\.config\.\w+|\..+rc\.\w+|.+\.gradle\.kts"
+GENERATED_FILES = re.compile(
+    r"\.(g|designer|generated|freezed|pb)\.\w+$|[._]generated\.\w+$|assemblyinfo\.cs$|(^|/)\.ipynb_checkpoints/"
+    r"|(^|/)(ios|macos|linux|windows)/(runner|runnertests|flutter)/"  # Made by "flutter create"
+)
 DOC_FOLDERS = {"doc", "docs"}
-TEST_FILES = r"test_.+\.py|.+_test\.py|.+\.(test|spec)\.\w+"
-TEST_FOLDERS = {"test", "tests", "__tests__"}
+TEST_FILES = r"test_.+\.\w+|.+_(test|spec)\.\w+|.+\.(test|spec)\.\w+"
+TEST_CLASSES = r"(\w*(Test|Tests|Spec)|Test[A-Z]\w*)\.\w+"  # UserTest.java, but not Latest.java
+TEST_FOLDERS = {"test", "tests", "__tests__", "spec", "specs"}
+NOT_TESTS = {".html", ".htm", ".css", ".scss", ".sass", ".less", ".sql"}  # Usually sample data
+RUST_TEST = re.compile(r"^\+\s*#\[(\w+::)*test\b", re.MULTILINE)  # Rust keeps tests beside the code
 SETUP_STEPS = re.compile(
     r"^#+ .*\b(set ?up|install|installation|getting started|how to run|quick ?start)\b"
     r"|\b(pip3? install|poetry install|uv sync|npm (install|ci|start|run)|yarn install|pnpm install"
-    r"|docker[ -]compose up|python3? (-m )?\w|node \w+|uvicorn \w|flask run)",
+    r"|docker[ -]compose up|python3? (-m )?\w|node \w+|uvicorn \w|flask run)"
+    # Some of these are also English words, so they must start a line or follow ` or $.
+    r"|(^|[`$])[ \t]*(cargo (run|build|install|test)|go (run|build|get|install|test|mod)\b|composer install"
+    r"|(\./)?mvnw? \w|(\./)?gradlew? \w|bundle install|gem install|dotnet (run|build|restore|test)|cmake "
+    r"|flutter (run|pub)|dart (run|pub)|swift (run|build)|mix deps\.get|sbt \w|(stack|cabal) (build|run)"
+    r"|php artisan|rails s|Rscript \w|docker (build|run)|make([ \t]+[\w-]+)?[ \t]*(`|$))",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -47,20 +64,29 @@ SETUP_STEPS = re.compile(
 # Sorting files into kinds
 
 
-def skill_of(path):
-    """Return the skill a file shows, or None for docs, config, libraries and the rest."""
+def is_code(path):
+    """Leave out docs, config, libraries, generated files, and everything that is not code."""
     parts = PurePosixPath(path.lower())
-    if not is_own_code(path) or DOC_FOLDERS & set(parts.parts[:-1]):
-        return None
-    if re.fullmatch(CONFIG_FILES, parts.name):
-        return None
-    return next((skill for skill, endings in SKILLS.items() if parts.suffix in endings), None)
+    return (
+        (parts.suffix in CODE_FILES or parts.suffix == NOTEBOOK)
+        and is_own_code(path)
+        and not DOC_FOLDERS & set(parts.parts[:-1])
+        and not re.fullmatch(CONFIG_FILES, parts.name)
+        and not DEPENDENCY_FILES.fullmatch(parts.name)
+        and not GENERATED_FILES.search(path.lower())
+    )
 
 
 def is_test(path):
     parts = PurePosixPath(path.lower())
+    if not is_code(path) or parts.suffix in NOT_TESTS:
+        return False
     in_folder = TEST_FOLDERS & set(parts.parts[:-1]) and parts.name not in ("__init__.py", "conftest.py")
-    return bool(in_folder or re.fullmatch(TEST_FILES, parts.name))
+    return bool(
+        in_folder
+        or re.fullmatch(TEST_FILES, parts.name)
+        or re.fullmatch(TEST_CLASSES, PurePosixPath(path).name)
+    )
 
 
 # Scoring
@@ -74,81 +100,85 @@ def score_repo(data, copied, flags):
     commits = [c for c in data["commits"] if c["by_candidate"] and not c["is_merge"]]
     copied_paths = {match["path"] for match in copied["matches"]}
     copied_shas = {match["sha"] for match in copied["matches"]}
+    current_paths = {file["path"] for file in data["files"]}
 
-    lines_per_file = {skill: Counter() for skill in SKILLS}
-    lines_per_day = {skill: Counter() for skill in SKILLS}
-    commits_per_day = {skill: {} for skill in SKILLS}  # Day -> {commit link: message}
-    changed_paths = set()
+    lines_per_file, lines_per_day = Counter(), Counter()
+    commits_per_day = {}  # Day -> {commit link: message}
+    notebook_days = set()
+    changed_paths, rust_tests = set(), set()
+    unread_notebooks = set()
     unreadable = 0
     for commit in commits:
+        day = commit["authored_at"][:10]
         for file in commit["files"] or []:
             path = file["path"]
             if path in copied_paths or file["sha"] in copied_shas or file["status"] == "removed":
                 continue  # Copied files earn nothing
             changed_paths.add(path)
-            skill = skill_of(path)
-            if skill is None:
+            if not is_code(path):
+                continue
+            if path.lower().endswith(NOTEBOOK):
+                # A notebook's patch is full of outputs, so we use the code in it now.
+                lines = data["notebooks"].get(path)
+                if lines is None and path in current_paths:
+                    unread_notebooks.add(path)
+                lines_per_file[path] = lines or 0
+                if lines_per_file[path] >= MIN_LINES:
+                    notebook_days.add(day)
+                    commits_per_day.setdefault(day, {})[commit["url"]] = commit["message"]
                 continue
             if file["patch"] is None:
                 unreadable += file["lines_added"] > 0
                 continue
-            lines = count_meaningful_lines(file["patch"], skill)
-            lines_per_file[skill][path] += lines
+            lines = count_meaningful_lines(file["patch"], path)
+            lines_per_file[path] += lines
             # Small commits on the same day add up, and are never a problem.
-            day = commit["authored_at"][:10]
-            lines_per_day[skill][day] += lines
+            lines_per_day[day] += lines
             if lines:
-                commits_per_day[skill].setdefault(day, {})[commit["url"]] = commit["message"]
+                commits_per_day.setdefault(day, {})[commit["url"]] = commit["message"]
+            if path.lower().endswith(".rs") and RUST_TEST.search(file["patch"]):
+                rust_tests.add(path)
 
-    own_paths = changed_paths & {file["path"] for file in data["files"]}  # Still in the repo
-    skills = []
-    for skill in SKILLS:
-        files = [
-            {"path": path, "lines": lines}
-            for path, lines in lines_per_file[skill].most_common()  # Biggest first
-            if lines >= MIN_LINES and path in own_paths
-        ]
-        days = [
-            {
-                "date": day,
-                "lines": lines,
-                "commits": [
-                    {"url": url, "message": message}
-                    for url, message in commits_per_day[skill][day].items()
-                ],
-            }
-            for day, lines in sorted(lines_per_day[skill].items())
-            if lines >= MIN_LINES
-        ]
-        in_repo = any(skill_of(file["path"]) == skill for file in data["files"])
-        if in_repo or files:
-            skills.append(_score_skill(skill, files, days, own_paths, data["readme"]))
-    skills.sort(key=lambda skill: -skill["score"])  # The best skill is the main score
+    own_paths = changed_paths & current_paths  # Still in the repo
+    files = [
+        {"path": path, "lines": lines}
+        for path, lines in lines_per_file.most_common()  # Biggest first
+        if lines >= MIN_LINES and path in own_paths
+    ]
+    days = [
+        {
+            "date": day,
+            "lines": lines_per_day[day],  # Without notebooks
+            "commits": [{"url": url, "message": text} for url, text in commits_per_day[day].items()],
+        }
+        for day in sorted(commits_per_day)
+        if lines_per_day[day] >= MIN_LINES or day in notebook_days
+    ]
 
-    best = skills[0] if skills else None
-    score = best["score"] if best else 0
-    active_days = best["active_days"] if best else 0
-    status, reason = _decide_status(score, best, flags)
+    breakdown = None  # Stays None when the repo has no code at all
+    if files or any(is_code(path) for path in current_paths):
+        breakdown = _add_points(files, days, own_paths, rust_tests, data["readme"])
+    wrote_code = lines_per_file.total() > 0 or unreadable > 0 or bool(unread_notebooks)
+    status, reason = _decide_status(breakdown, wrote_code, flags)
     return {
-        "score": score,
-        "main_skill": best["skill"] if best else None,
+        "score": breakdown["score"] if breakdown else None,
         "status": status,
         "reason": reason,
-        "activity": f"{_count(len(commits), 'commit')}, {_count(active_days, 'day')} with meaningful code changes",
-        "skills": skills,
-        "notes": _list_notes(commits, unreadable, len(copied_paths)),
+        "activity": f"{_count(len(commits), 'commit')}, {_count(len(days), 'day')} with meaningful code changes",
+        "breakdown": breakdown,
+        "notes": _list_notes(commits, unreadable, len(unread_notebooks), len(copied_paths)),
     }
 
 
-def _score_skill(skill, files, days, own_paths, readme):
+def _add_points(files, days, own_paths, rust_tests, readme):
     found = {}  # Quality item -> the file that shows it
-    if files:  # Without own code, a README or CI file says nothing about this skill
+    if files:  # Without own code, a README or CI file says nothing about the candidate's work
         for path in sorted(own_paths, reverse=True):  # So the first in the alphabet is kept
-            if is_test(path) and skill_of(path) == skill:
+            if is_test(path) or path in rust_tests:
                 found["tests"] = path
             if readme and path == readme["path"] and SETUP_STEPS.search(readme["text"]):
                 found["README with setup steps"] = path
-            if re.fullmatch(DEPENDENCY_FILES[skill], PurePosixPath(path.lower()).name):
+            if DEPENDENCY_FILES.fullmatch(PurePosixPath(path.lower()).name) and is_own_code(path):
                 found["dependency file"] = path
             if re.fullmatch(CI_FILES, path.lower()):
                 found["CI"] = path
@@ -158,63 +188,66 @@ def _score_skill(skill, files, days, own_paths, readme):
     day_points = min(len(days) * POINTS_PER_DAY, MAX_DAY_POINTS)
     quality_points = sum(QUALITY_POINTS[name] for name in found)
     return {
-        "skill": skill,
         "score": file_points + day_points + quality_points,
         "file_points": file_points,
         "day_points": day_points,
         "quality_points": quality_points,
         "own_files": files,
-        "active_days": len(days),
         "days": days,
         "quality_found": found,
         "quality_missing": [name for name in QUALITY_POINTS if name not in found],
     }
 
 
-def _decide_status(score, best, flags):
+def _decide_status(breakdown, wrote_code, flags):
     """Return the status and the reason for it. The first rule that fits wins."""
     raised = [flag for flag in flags if flag["level"] in ("red", "amber")]
     reds = sum(flag["level"] == "red" for flag in raised)
     if reds or len(raised) >= 2:
         reason = " ".join(f"{flag['check']}: {flag['reason']}" for flag in raised)
-        return "Flagged: copied or suspicious work", reason
+        return COPIED, reason
 
-    reason = _explain_score(best)
+    reason = _explain_score(breakdown, wrote_code)
     if raised:
         reason += f" One thing to check. {raised[0]['check']}: {raised[0]['reason']}"
     unfinished = [flag["check"] for flag in flags if flag["level"] == "not_completed"]
     if unfinished:
         reason += f" Not completed: {', '.join(unfinished)}, so this could change."
 
-    if score >= STRONG:
+    if breakdown is None:
+        return NO_CODE, reason
+    if breakdown["score"] >= STRONG:
         return "Strong evidence", reason
-    if score >= ATTENTION:
+    if breakdown["score"] >= ATTENTION:
         return "Needs attention", reason
     reason += " This means we could not see enough, not that the person lacks the skill."
     return "Flagged: too little evidence", reason
 
 
-def _explain_score(best):
-    if best is None:
-        return "We found no Python or JavaScript code in this repository."
-    if not best["own_files"]:
+def _explain_score(breakdown, wrote_code):
+    if breakdown is None:
+        return "We found no code files that we can score in this repository."
+    if not wrote_code:
+        return "This repository has code, but we found none by the candidate in the commits we read."
+    if not breakdown["own_files"]:
         return (
-            f"We found no {best['skill']} files where the candidate wrote at least"
+            "This repository has code, but we found no file where the candidate wrote at least"
             f" {MIN_LINES} meaningful lines of their own."
         )
     reason = (
-        f"{best['skill']} scored {best['score']} out of 100:"
-        f" {best['file_points']} for {_count(len(best['own_files']), 'own file')},"
-        f" {best['day_points']} for {_count(best['active_days'], 'active day')}"
-        f" and {best['quality_points']} for quality"
+        f"The project scored {breakdown['score']} out of 100:"
+        f" {breakdown['file_points']} for {_count(len(breakdown['own_files']), 'own file')},"
+        f" {breakdown['day_points']} for {_count(len(breakdown['days']), 'active day')}"
+        f" and {breakdown['quality_points']} for quality"
     )
-    reason += f" ({', '.join(best['quality_found'])})." if best["quality_found"] else "."
-    if best["quality_missing"]:
-        reason += f" Not found: {', '.join(best['quality_missing'])}."
+    found, missing = breakdown["quality_found"], breakdown["quality_missing"]
+    reason += f" ({', '.join(found)})." if found else "."
+    if missing:
+        reason += f" Not found: {', '.join(missing)}."
     return reason
 
 
-def _list_notes(commits, unreadable, copied_count):
+def _list_notes(commits, unreadable, unread_notebooks, copied_count):
     notes = []
     if copied_count:
         notes.append(f"{_count(copied_count, 'file')} matching an older repository earned no points.")
@@ -223,6 +256,8 @@ def _list_notes(commits, unreadable, copied_count):
         notes.append(f"We did not read the code of {_count(unread, 'commit')}, so the real score may be higher.")
     if unreadable:
         notes.append(f"{_count(unreadable, 'file change')} were too large for GitHub to show, and earned no points.")
+    if unread_notebooks:
+        notes.append(f"We could not read {_count(unread_notebooks, 'notebook')}, so the real score may be higher.")
     return notes
 
 
@@ -239,10 +274,11 @@ if __name__ == "__main__":
     except AppError as error:
         raise SystemExit(error.message)
     result = score_repo(repo, copied_files, run_checks(repo, copied_files))
-    print(f"{result['status']} ({result['score']}/100, {result['main_skill']})")
+    print(f"{result['status']} ({'no score' if result['score'] is None else str(result['score']) + '/100'})")
     print(result["activity"])
     print(f"Reason: {result['reason']}")
-    for item in result["skills"]:
-        print(f"  {item['skill']}: {item['score']} = {item['file_points']} + {item['day_points']} + {item['quality_points']}")
+    parts = result["breakdown"]
+    if parts:
+        print(f"  {parts['score']} = {parts['file_points']} + {parts['day_points']} + {parts['quality_points']}")
     for note in result["notes"]:
         print(f"Note: {note}")

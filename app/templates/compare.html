@@ -16,7 +16,7 @@
   <h2 class="candidate">{{ report.candidate }}</h2>
   <p class="facts"><span>{{ parts.link(repo.url, repo.name) }}</span> {{ parts.popularity(repo.stars, repo.updated) }}</p>
   <div class="result">
-    <p class="score"><strong>{{ repo.score }}</strong> out of 100{% if repo.main_skill %} for {{ repo.main_skill }}{% endif %}</p>
+    {{ parts.score(repo) }}
     <div class="words">
       <p>{{ parts.status(repo) }}</p>
       <p class="reason">{{ repo.summary }}</p>

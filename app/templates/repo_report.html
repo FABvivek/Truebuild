@@ -10,7 +10,7 @@
 
 {# 1. Result #}
 <div class="result">
-  <p class="score"><strong>{{ repo.score }}</strong> out of 100{% if repo.main_skill %} for {{ repo.main_skill }}{% endif %}</p>
+  {{ parts.score(repo) }}
   <div class="words">
     <p class="candidate">{{ candidate }}</p>
     <p>{{ parts.status(repo) }}</p>
@@ -46,21 +46,25 @@
 </div>
 </section>
 
-{# 3. Score breakdown, for the main skill #}
+{# 3. Project score, with the languages beside it.
+   Reports saved before version 5 keep their points in "skills", best first #}
+{% set best = repo.breakdown or (repo.skills | first if repo.skills else none) %}
+{% set groups = repo.tech_stack.groups if repo.tech_stack else [] %}
+{% set languages = groups | selectattr("name", "equalto", "Languages") | list %}
 <section class="part">
-<h3>Score breakdown{% if repo.main_skill %} for {{ repo.main_skill }}{% endif %}</h3>
+<h3>Project score</h3>
+<div class="with-languages">
 <div>
-{% if repo.skills %}
-{% set best = repo.skills[0] %}
+{% if best %}
 {% set rules = repo.rules %}
 {% call parts.score_part("Own files", best.file_points, rules.max_file_points) %}
 <p>{{ rules.points_per_file }} points for each file where the candidate wrote at least {{ rules.min_lines }} meaningful lines. {{ parts.count(best.own_files | length, "file") }} counted.</p>
 {{ parts.files(best.own_files) }}
 {% endcall %}
 {% call parts.score_part("Work over time", best.day_points, rules.max_day_points) %}
-<p>{{ rules.points_per_day }} points for each day with at least {{ rules.min_lines }} meaningful lines. {{ parts.count(best.days | length, "day") }} counted.</p>
+<p>{{ rules.points_per_day }} points for each day with at least {{ rules.min_lines }} meaningful lines, or a commit to a notebook with that much code. {{ parts.count(best.days | length, "day") }} counted.</p>
 <ul>
-  {% for day in best.days %}<li>{{ day.date }}, {{ parts.count(day.lines, "meaningful line") }}
+  {% for day in best.days %}<li>{{ day.date }}, {{ parts.count(day.lines, "meaningful line") if day.lines else "notebook changed" }}
     <ul>{% for commit in day.commits %}<li>{{ parts.commit_link(commit) }}</li>{% endfor %}</ul></li>{% endfor %}
 </ul>
 {% endcall %}
@@ -72,43 +76,30 @@
 </ul>
 {% endcall %}
 {% else %}
-<p>There is no Python or JavaScript code to score.</p>
+<p>There are no code files here that we can score. {{ parts.link(repo.url, "See the repo") }}</p>
 {% endif %}
 {% for note in repo.warnings + repo.notes %}<p class="message">{{ note }}</p>{% endfor %}
 </div>
-</section>
-
-{# 4. Skills #}
-<section class="part">
-<h3>Skills</h3>
-<div>
-<ul class="skills">
-  {% for skill in repo.skills %}
-  <li>
-    <h4>{{ skill.skill }}: {{ skill.score }} out of 100</h4>
-    {% if skill.own_files %}
-    <p class="note">Own files {{ skill.file_points }}, work over time {{ skill.day_points }}, quality {{ skill.quality_points }}</p>
-    {{ parts.files(skill.own_files[:3]) }}
-    {% if skill.days %}<p>Latest proof: {{ parts.commit_link(skill.days[-1].commits[0]) }}</p>{% endif %}
-    {% else %}
-    <p>No file here has enough of the candidate's own {{ skill.skill }} code. {{ parts.link(repo.url, "See the repo") }}</p>
-    {% endif %}
-  </li>
-  {% else %}
-  <li>We found no Python or JavaScript code. {{ parts.link(repo.url, "See the repo") }}</li>
-  {% endfor %}
-</ul>
+{% if languages %}
+<div class="languages">
+  <h4>Languages on GitHub</h4>
+  <ul>
+    {% for item in languages[0]["items"] %}<li>{{ parts.link(item.url, item.name) }} <span class="label">{{ item.percent }}</span></li>{% endfor %}
+  </ul>
+  <p class="note">For information only. These do not affect the score.</p>
+</div>
+{% endif %}
 </div>
 </section>
 
-{# 5. Tech stack. Reports saved before this was added do not have one #}
+{# 4. Tech stack. Reports saved before this was added do not have one #}
 {% if repo.tech_stack %}
 <section class="part">
 <h3>Tech stack found in this repo</h3>
 <div>
-  {% if repo.tech_stack.groups %}
+  {% if groups | length > languages | length %}
   <dl class="tech">
-    {% for group in repo.tech_stack.groups %}
+    {% for group in groups if group.name != "Languages" %}
     <div>
       <dt>{{ group.name }}</dt>
       {% for item in group["items"] %}
@@ -135,7 +126,7 @@
 </section>
 {% endif %}
 
-{# 6. Repo facts #}
+{# 5. Repo facts #}
 <details class="repo-facts">
   <summary>Repo facts</summary>
   {% if facts.description %}<p>{{ facts.description }}</p>{% endif %}
