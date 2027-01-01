@@ -242,3 +242,17 @@ def test_failed_files_are_reported_and_not_cached(github, database):
 def test_works_when_the_cache_database_is_down(github, monkeypatch):
     monkeypatch.setattr(settings, "database_url", "postgresql://u:p@127.0.0.1:1/none")
     assert len(read()["commits"]) == 1
+
+
+def test_search_for_older_repos(github):
+    item = {
+        "full_name": "someone/demo",
+        "html_url": "https://github.com/someone/demo",
+        "created_at": "2020-01-01T00:00:00Z",
+        "stargazers_count": 3,
+        "size": 10,
+    }
+    github.replies["/search/repositories"] = httpx.Response(200, json={"items": [item, item | {"size": 0}]})
+    found = github_client.search_older_repos("demo", "2026-01-01T00:00:00Z")
+    assert [repo["full_name"] for repo in found] == ["someone/demo"]
+    assert found[0]["stars"] == 3

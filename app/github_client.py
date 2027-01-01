@@ -302,6 +302,29 @@ def _get_files(full_name, tree_sha):
     return files, tree["truncated"]
 
 
+def get_newest_files(full_name):
+    """Return the files on a repo's default branch, and whether the list was cut short."""
+    return _get_files(full_name, "HEAD")
+
+
+def search_older_repos(name, created_before):
+    """Return repos with a similar name that were created before the given time."""
+    answer = _api_get(
+        "/search/repositories",
+        {"q": f"{name} in:name created:<{created_before}", "per_page": 10},
+    )
+    return [
+        {
+            "full_name": repo["full_name"],
+            "url": repo["html_url"],
+            "created_at": repo["created_at"],
+            "stars": repo["stargazers_count"],
+        }
+        for repo in answer["items"]
+        if repo["size"] > 0  # Leave out empty repos
+    ]
+
+
 COMMITS_QUERY = """
 query($owner: String!, $name: String!, $count: Int!, $after: String) {
   repository(owner: $owner, name: $name) {

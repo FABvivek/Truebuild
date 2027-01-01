@@ -80,6 +80,25 @@ After someone saves their picks, `/work` shows these facts. Each repository load
 .venv\Scripts\python -m app.github_client OWNER/REPO CANDIDATE
 ```
 
+## Copied files check
+
+`app/authenticity.py` looks for older repositories that contain the same files. It is not shown on a page yet.
+
+1. It collects possible originals: the fork parent, and repositories found by a GitHub search for the same name. It keeps only repositories created earlier by someone else, and compares up to 5.
+2. It leaves out empty, licence, lock, generated and library files.
+3. It compares the rest by Git blob SHA, which is the same whenever two files have identical contents.
+4. It returns the percentage of matching files, each matching pair, and the repository with the most matches. If several match equally, it prefers the fork parent, then the oldest.
+
+| Result | Meaning |
+|---|---|
+| Green | Under 20% of files match |
+| Amber | 20-49% match |
+| Red | 50% or more match |
+| Not completed | Part of the check failed, so we cannot call it green |
+| Too small | Fewer than 3 files to compare |
+
+To try it: `.venv\Scripts\python -m app.authenticity aman` (or `neha`, or `OWNER/REPO`).
+
 ## Sample candidates
 
 Aman and Neha are made-up people. `/samples/aman` and `/samples/neha` need no sign-in, and read these demo repositories live, using the same code and pages as real users:
@@ -110,6 +129,9 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 - Commits are matched to the candidate by GitHub username. Commits made with an email that is not linked to their account are not counted as theirs.
 - Merge commits are listed, but their files are not read.
 - Saved GitHub results include commit authors' public email addresses. They are ignored after 1 hour, and deleted the next time a result is saved.
+- The copied files check finds only exact copies. Editing a file, even by one character, hides the match.
+- It can miss an original that has a different name, is not among the 5 repositories compared, or has changed its files since. Private repositories and other sites are not searched.
+- A match does not say why files are the same. Forks, shared templates and work moved between accounts also match, so a person should always look.
 - If the database is down, the home page still loads, but features that need saved data will not work.
 - Sessions last 24 hours. Expired ones are deleted the next time someone signs in.
 
