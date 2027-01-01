@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Pick your repositories - TrueBuild{% endblock %}
+
+{% block content %}
+<h1>Pick 1 or 2 repositories</h1>
+<p>Signed in as <strong>{{ github_login }}</strong>. You have {{ public_repo_count }} public {{ "repository" if public_repo_count == 1 else "repositories" }} in total.</p>
+
+{% if verified %}
+<p class="message" role="status">We found the key, so you are signed in. You can now remove it from your <a href="https://github.com/settings/profile" target="_blank" rel="noopener">GitHub bio</a>.</p>
+{% endif %}
+
+{% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
+
+{% if saved and not error %}
+<p class="message" role="status">Saved: {{ saved | join(", ") }}. The skill profile is coming soon.</p>
+{% endif %}
+
+{% if repos %}
+<form method="post" action="/repos">
+  <ul class="repos">
+    {% for repo in repos %}
+    <li>
+      <label>
+        <input type="checkbox" name="picked" value="{{ repo.full_name }}" {% if repo.full_name in checked %}checked{% endif %}>
+        <span>
+          <strong>{{ repo.name }}</strong>{% if repo.fork %} <span class="tag">Fork</span>{% endif %}
+          {% if repo.description %}<br>{{ repo.description }}{% endif %}
+          <br><small>{{ repo.language or "No main language" }}{% if repo.updated %} · updated {{ repo.updated }}{% endif %}</small>
+        </span>
+      </label>
+      <a href="{{ repo.url }}" target="_blank" rel="noopener" aria-label="View {{ repo.name }} on GitHub">View</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if list_is_full %}<p class="note">Showing your 100 most recently updated repositories.</p>{% endif %}
+  <button class="primary">Save my choice</button>
+</form>
+{% else %}
+<p class="message">You have no public repositories yet, so there is nothing to analyse.</p>
+{% endif %}
+
+<form method="post" action="/auth/logout" class="sign-out">
+  <button>Sign out</button>
+</form>
+{% endblock %}

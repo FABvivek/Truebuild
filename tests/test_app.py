@@ -9,10 +9,11 @@ client = TestClient(app)
 UNREACHABLE = "postgresql://user:db-password@127.0.0.1:1/none"
 
 
-def test_home_page_shows_buttons_as_coming_soon():
+def test_home_page_shows_sign_in_and_marks_samples_as_coming_soon():
     response = client.get("/")
     assert response.status_code == 200
-    for label in ["Sign in with GitHub", "Try sample: Aman", "Try sample: Neha"]:
+    assert 'href="/auth/login"' in response.text
+    for label in ["Try sample: Aman", "Try sample: Neha"]:
         assert f"{label} <span>Coming soon</span>" in response.text
 
 

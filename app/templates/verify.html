@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Check your profile - TrueBuild{% endblock %}
+
+{% block content %}
+<h1>Show this is your account</h1>
+<p>Checking GitHub profile <strong>{{ check.github_login }}</strong>. <a href="/verify/start">Use a different profile</a></p>
+
+{% if not_found %}
+<p class="message error" role="alert">We did not find the key in your bio. GitHub may take a minute to update, so please wait and try again.</p>
+{% endif %}
+
+<p class="key"><code id="key">{{ check.key }}</code> <button type="button" id="copy-key">Copy key</button></p>
+<p id="copy-status" role="status"></p>
+
+<ol>
+  <li>Copy the key above.</li>
+  <li>Open your <a href="https://github.com/settings/profile" target="_blank" rel="noopener">GitHub profile settings</a>.</li>
+  <li>Paste the key anywhere in your <strong>Bio</strong>. You can keep the text that is already there.</li>
+  <li>Click <strong>Update profile</strong> on GitHub.</li>
+  <li>Come back here and check your profile.</li>
+</ol>
+
+{% if attempts_left > 0 %}
+<form method="post" action="/verify/check">
+  <button class="primary">Check my profile</button>
+</form>
+{% endif %}
+<p><a href="/auth/login">Sign in with GitHub instead</a></p>
+<p class="note">This key works only in this browser. It expires in about {{ check.minutes_left }} min. Checks left: {{ attempts_left }}.</p>
+
+<script src="/static/copy.js" defer></script>
+{% endblock %}

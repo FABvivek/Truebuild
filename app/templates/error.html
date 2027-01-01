@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Something went wrong - TrueBuild{% endblock %}
+
+{% block content %}
+<h1>Something went wrong</h1>
+<p class="pitch">{{ message }}</p>
+{% if can_retry %}<p><a href="/verify">Go back to your key and try again</a></p>{% endif %}
+{% if offer_sign_in %}
+<p><a class="button primary" href="/auth/login">Sign in with GitHub</a></p>
+<p><a class="button" href="/verify/start">Use a key in your GitHub bio instead</a></p>
+{% endif %}
+<p><a href="/">Back to the home page</a></p>
+{% endblock %}

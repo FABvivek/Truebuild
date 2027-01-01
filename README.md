@@ -2,7 +2,7 @@
 
 Turns a candidate's real GitHub work into a skill profile a recruiter can check in under 2 minutes.
 
-**Status:** in development. The home page and `/health` work. GitHub sign-in and the sample profiles are not built yet.
+**Status:** in development. Signing in with GitHub (or with a key in your GitHub bio as a backup) and choosing repositories work. The skill profile and the sample profiles are not built yet.
 
 ## Setup (Windows PowerShell)
 
@@ -24,7 +24,7 @@ Open http://127.0.0.1:8000. The home page works without a GitHub token or a data
 1. Create a project on [Neon](https://neon.com) and open **Connect**.
 2. Turn on **Connection pooling** and copy the connection string. Its host name contains `-pooler`.
 3. Put it in `.env` as `DATABASE_URL`.
-4. Create the tables. This is safe to run more than once:
+4. Create the tables. This is safe to run more than once, and needs running again whenever `app/schema.sql` changes:
 
 ```powershell
 .venv\Scripts\python -m app.db
@@ -34,9 +34,21 @@ Open http://127.0.0.1:8000. The home page works without a GitHub token or a data
 
 | Table | What it stores |
 |---|---|
-| `sessions` | Signed-in visitors, with a hash of the session token |
+| `sessions` | Signed-in visitors: a hash of the session token, the username, the number of public repositories and the chosen repositories |
+| `key_checks` | Keys waiting to be found in a GitHub bio |
 | `github_cache` | Saved GitHub API responses |
 | `recruiter_profiles` | Finished skill profiles that recruiters open by link |
+
+### GitHub token
+
+Create a fine-grained token under **Settings > Developer settings > Personal access tokens**, with read-only access to public repositories and nothing else. Put it in `.env` as `GITHUB_TOKEN`. Both ways of signing in need it.
+
+### GitHub sign-in
+
+1. On GitHub, open **Settings > Developer settings > OAuth Apps > New OAuth App**.
+2. Set the homepage URL to `http://127.0.0.1:8000` and the callback URL to `http://127.0.0.1:8000/auth/callback`.
+3. Put the client ID and a new client secret in `.env` as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+4. Set `APP_URL=http://127.0.0.1:8000`, and open the site at that exact address. Using `localhost` makes sign-in fail.
 
 ### Tests
 
@@ -44,23 +56,37 @@ Open http://127.0.0.1:8000. The home page works without a GitHub token or a data
 .venv\Scripts\python -m pytest
 ```
 
-The table tests are skipped unless `TEST_DATABASE_URL` points to a Postgres database kept for testing. Do not use the live one.
+The tests that need a database are skipped unless `TEST_DATABASE_URL` points to a Postgres database kept for testing. Do not use the live one.
+
+## How sign-in works
+
+**Sign in with GitHub** uses the OAuth web flow with a state check and no scopes. The server uses the access token once, to read the login name and number of public repositories, then discards it. It is never stored or logged. The browser gets a random session token in an HttpOnly cookie, and the database keeps only its hash.
+
+**Backup: a key in your GitHub bio.** If sign-in fails, the page also offers `/verify/start`:
+
+1. The visitor pastes their GitHub profile link and gets a random key, such as `TB-7K2M9QXA`. It works only for that browser and profile, and expires in 15 minutes.
+2. They paste it into their GitHub bio and click **Check my profile**.
+3. The server reads the profile from the GitHub API, without using a cache, and looks for the exact key. They get up to 10 checks.
+
+Both ways show that the visitor controls the GitHub account. They do not show who wrote the code.
 
 ## Deploy on Vercel
 
 1. Import the GitHub repo in Vercel. It finds the FastAPI app in `app/main.py`, so no start command is needed.
-2. Add the environment variables `DATABASE_URL` (the pooled string) and `GITHUB_TOKEN`.
-3. Deploy, then open `/health`.
+2. Create a second GitHub OAuth app for the live site, with the callback URL `https://YOUR-SITE/auth/callback`.
+3. Add the environment variables `DATABASE_URL` (the pooled string), `GITHUB_TOKEN`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `APP_URL` (`https://YOUR-SITE`).
+4. Deploy, then open `/health`.
 
 Local files do not persist on Vercel, so sessions, cached data and results belong in Postgres, never in memory or local files.
 
 ## Known limits
 
 - No GitHub analysis exists yet, so the app cannot assess anyone.
-- All three home page buttons are marked "Coming soon" and do nothing.
-- The database tables exist, but no feature saves anything to them yet.
+- Both sample buttons are marked "Coming soon" and do nothing.
+- Only the 100 most recently updated repositories are listed, and only ones the user owns, not their organisations'.
+- The limit of 10 bio key checks is per browser. Clearing cookies gets around it, so it prevents accidents rather than deliberate abuse of our GitHub request limit.
 - If the database is down, the home page still loads, but features that need saved data will not work.
-- Expired rows are not deleted automatically yet.
+- Sessions last 24 hours. Expired ones are deleted the next time someone signs in.
 
 ## Stack
 

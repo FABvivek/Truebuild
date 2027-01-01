@@ -8,6 +8,9 @@ class Settings(BaseSettings):
 
     github_token: str = ""
     database_url: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    app_url: str = ""
 
 
 settings = Settings()
