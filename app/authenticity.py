@@ -194,13 +194,13 @@ def _read_files(sources):
         return list(pool.map(read, sources))
 
 
-# The flags. Only check_copied_files above uses the network.
+# The flags. These make no network calls.
 
 
-def run_checks(data):
-    """Return one flag for each of the four checks."""
+def run_checks(data, copied):
+    """Return one flag for each of the four checks. copied comes from check_copied_files."""
     return [
-        copied_files_flag(check_copied_files(data), data),
+        copied_files_flag(copied, data),
         fork_flag(data),
         code_dump_flag(data),
         commit_share_flag(data),
@@ -319,16 +319,19 @@ def commit_share_flag(data):
     return _flag("Commit share", level, reason, url)
 
 
+def load_repo(target):
+    """For the command line: read a sample by name, or a repo as its owner."""
+    if target in SAMPLES:
+        return github_client.get_sample_data(target)
+    return github_client.get_repo_data(target, target.split("/")[0])
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("Usage: python -m app.authenticity OWNER/REPO (or aman, or neha)")
-    target = sys.argv[1]
     try:
-        if target in SAMPLES:
-            repo_data = github_client.get_sample_data(target)
-        else:
-            repo_data = github_client.get_repo_data(target, target.split("/")[0])
-        flags = run_checks(repo_data)
+        repo_data = load_repo(sys.argv[1])
+        flags = run_checks(repo_data, check_copied_files(repo_data))
     except AppError as error:
         raise SystemExit(error.message)
     for flag in flags:

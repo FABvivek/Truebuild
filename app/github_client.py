@@ -3,6 +3,7 @@
 To try it: python -m app.github_client OWNER/REPO CANDIDATE
 """
 
+import base64
 import math
 import re
 import sys
@@ -20,6 +21,7 @@ from app.samples import SAMPLES
 
 MAX_REPOS = 100  # The most GitHub returns in one page
 MAX_COMMITS = 200
+MAX_README_LENGTH = 20_000
 COMMITS_PER_PAGE = 50
 MAX_COMMITS_WITH_FILES = 50
 MAX_FILES_PER_COMMIT = 300  # The most GitHub returns in one page
@@ -214,7 +216,7 @@ def _read_repo(full_name, candidate_key, is_candidate):
 
     # Each candidate has their own copy, because it marks which commits are theirs.
     # Raise the version when the saved data changes shape, so old results are not used.
-    cache_key = f"repo:v3:{full_name.lower()}:{candidate_key}"
+    cache_key = f"repo:v4:{full_name.lower()}:{candidate_key}"
     data = cache.get(cache_key)
     if data is None:
         data, complete = _fetch_repo_data(full_name, is_candidate)
@@ -232,11 +234,12 @@ def _fetch_repo_data(full_name, is_candidate):
     if total_commits > len(commits):
         warnings.append(f"Only the newest {len(commits)} of {total_commits} commits were read.")
 
-    files = []
+    files, readme = [], None
     if tree_sha:  # An empty repo has no tree
         files, truncated = _get_files(full_name, tree_sha)
         if truncated:
             warnings.append("This repository is too large for GitHub to list every file.")
+        readme = _get_readme(full_name)
 
     for commit in commits:
         commit["by_candidate"] = is_candidate(commit)
@@ -255,6 +258,7 @@ def _fetch_repo_data(full_name, is_candidate):
         "details": details,
         "is_empty": tree_sha is None,
         "files": files,
+        "readme": readme,
         "commits": commits,
         "total_commits": total_commits,
         "warnings": warnings,
@@ -300,6 +304,17 @@ def _get_files(full_name, tree_sha):
         if item["type"] == "blob"  # Leave out folders and submodules
     ]
     return files, tree["truncated"]
+
+
+def _get_readme(full_name):
+    """Return the README's path and text, or None if there is none."""
+    try:
+        answer = _api_get(f"/repos/{full_name}/readme")
+    except NotFound:
+        return None
+    text = base64.b64decode(answer["content"]).decode("utf-8", errors="replace")
+    # Postgres cannot store the NUL character, which appears in UTF-16 files.
+    return {"path": answer["path"], "text": text.replace("\x00", "")[:MAX_README_LENGTH]}
 
 
 def get_newest_files(full_name):

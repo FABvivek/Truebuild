@@ -1,5 +1,6 @@
 """Reading one repo from GitHub, with GitHub's answers faked."""
 
+import base64
 import time
 from urllib.parse import urlparse
 
@@ -50,6 +51,7 @@ class FakeGitHub:
                 {"path": "app/main.py", "type": "blob", "sha": "blob-sha", "size": 42},
             ],
         }
+        self.readme = None
         self.replies = {}  # Path -> response to send instead of the normal one
 
     def request(self, method, url, headers, **options):
@@ -62,6 +64,11 @@ class FakeGitHub:
             return httpx.Response(200, json=self.commit_page(options["json"]["variables"]))
         if path == f"/repos/{REPO}":
             return httpx.Response(200, json=self.details)
+        if path == f"/repos/{REPO}/readme":
+            if self.readme is None:
+                return httpx.Response(404, json={})
+            content = base64.encodebytes(self.readme.encode()).decode()
+            return httpx.Response(200, json={"path": "README.md", "content": content})
         if "/git/trees/" in path:
             return httpx.Response(200, json=self.tree)
         files = [
@@ -151,6 +158,12 @@ def test_reads_files_only_for_the_candidates_own_commits(github):
     commits = read()["commits"]
     assert [commit["files"] is not None for commit in commits] == [True, False, False, False]
     assert commits[2]["author_login"] is None
+
+
+def test_reads_readme_if_there_is_one(github):
+    assert read()["readme"] is None
+    github.readme = "# Demo\nRun \x00 it"
+    assert read()["readme"] == {"path": "README.md", "text": "# Demo\nRun  it"}
 
 
 def test_empty_repo(github):

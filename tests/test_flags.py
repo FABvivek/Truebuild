@@ -2,7 +2,6 @@
 
 import pytest
 
-from app import authenticity
 from app.authenticity import code_dump_flag, commit_share_flag, copied_files_flag, fork_flag, run_checks
 
 REPO_URL = "https://github.com/candidate/demo"
@@ -169,13 +168,12 @@ def test_copied_files_reasons():
     assert "did not judge" in copied("too_small")["reason"]
 
 
-def test_every_flag_has_a_level_reason_and_link(monkeypatch):
+def test_every_flag_has_a_level_reason_and_link():
     result = {
         "level": "green", "percent": 0, "files_compared": 10, "matches": [],
         "source": None, "repos_compared": [], "problems": [],
     }
-    monkeypatch.setattr(authenticity, "check_copied_files", lambda data: result)
-    flags = run_checks(make_data(commits_by(own=3), is_fork=True, parent=PARENT))
+    flags = run_checks(make_data(commits_by(own=3), is_fork=True, parent=PARENT), result)
     assert [flag["check"] for flag in flags] == ["Copied files", "Fork", "Code dump", "Commit share"]
     for flag in flags:
         assert flag["level"] in {"red", "amber", "green", "not_completed", "too_small"}

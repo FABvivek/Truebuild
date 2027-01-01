@@ -112,6 +112,31 @@ A flag is a reason to look closer, not proof of anything.
 
 To try it: `.venv\Scripts\python -m app.authenticity aman` (or `neha`, or `OWNER/REPO`).
 
+## Score and status
+
+`app/scoring.py` scores the evidence for Python and JavaScript (including TypeScript) out of 100. The best skill is the main score. It is not shown on a page yet.
+
+| Part | Points | Rule |
+|---|---|---|
+| Own files | 50 | 10 for each code file where the candidate wrote at least 10 meaningful lines |
+| Work over time | 25 | 5 for each active day: at least 10 meaningful lines that day, added up over all commits |
+| Quality | 25 | Tests 10, README with setup steps 5, dependency file 5, CI 5 |
+
+- **Only the candidate's own work counts.** Files matching an older repository earn nothing, and neither does a README, test or CI file that the candidate never changed.
+- **Meaningful lines** are added or rewritten lines of code. Blank lines, comments, docstrings, whitespace-only changes, docs and config do not count.
+- **Small commits are never flagged.** They add up over the day.
+
+The first status that fits is used, and always comes with a reason:
+
+| Status | Rule |
+|---|---|
+| Flagged: copied or suspicious work | One red flag or two amber flags, whatever the score |
+| Strong evidence | 65 or more |
+| Needs attention | 35-64 |
+| Flagged: too little evidence | Below 35 |
+
+To try it: `.venv\Scripts\python -m app.scoring neha` (or `aman`, or `OWNER/REPO`).
+
 ## Sample candidates
 
 Aman and Neha are made-up people. `/samples/aman` and `/samples/neha` need no sign-in, and read these demo repositories live, using the same code and pages as real users:
@@ -144,6 +169,9 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 - Saved GitHub results include commit authors' public email addresses. They are ignored after 1 hour, and deleted the next time a result is saved.
 - The copied files check finds only exact copies. Editing a file, even by one character, hides the match.
 - It can miss an original that has a different name, is not among the 5 repositories compared, or has changed its files since. Private repositories and other sites are not searched.
+- The score measures how much evidence we can see, not code quality or talent. The thresholds are our own judgement and have not been tested against hiring results.
+- Only the newest 50 of the candidate's commits are read for the score. Very large file changes are not shown by GitHub, so they earn nothing. The result says when this happens.
+- Commit dates come from Git and can be changed by the author. Days are counted in UTC.
 - A match does not say why files are the same. Forks, shared templates and work moved between accounts also match, so a person should always look.
 - If the database is down, the home page still loads, but features that need saved data will not work.
 - Sessions last 24 hours. Expired ones are deleted the next time someone signs in.
