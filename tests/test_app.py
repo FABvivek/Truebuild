@@ -5,6 +5,9 @@ from app.main import app
 
 client = TestClient(app)
 
+# Nothing listens on port 1, so connecting always fails.
+UNREACHABLE = "postgresql://user:db-password@127.0.0.1:1/none"
+
 
 def test_home_page_shows_buttons_as_coming_soon():
     response = client.get("/")
@@ -17,8 +20,24 @@ def test_stylesheet_loads():
     assert client.get("/static/style.css").status_code == 200
 
 
-def test_health_never_shows_the_token(monkeypatch):
+def test_home_page_loads_when_database_is_down(monkeypatch):
+    monkeypatch.setattr(settings, "database_url", UNREACHABLE)
+    assert client.get("/").status_code == 200
+
+
+def test_health_reports_database_down_without_showing_secrets(monkeypatch):
     monkeypatch.setattr(settings, "github_token", "test-secret")
+    monkeypatch.setattr(settings, "database_url", UNREACHABLE)
     response = client.get("/health")
-    assert response.json() == {"status": "ok", "github_token_set": True}
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "github_token_set": True,
+        "database": "unavailable",
+    }
     assert "test-secret" not in response.text
+    assert "db-password" not in response.text
+
+
+def test_health_when_database_is_not_configured():
+    assert client.get("/health").json()["database"] == "not configured"

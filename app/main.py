@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.config import settings
+from app.db import database_status
 
 APP_DIR = Path(__file__).parent
 
@@ -22,5 +23,9 @@ def home(request: Request):
 
 @app.get("/health")
 def health():
-    # Says whether a token is set, but never shows the token itself.
-    return {"status": "ok", "github_token_set": bool(settings.github_token)}
+    # Describes the settings, but never shows the token or database address.
+    return {
+        "status": "ok",
+        "github_token_set": bool(settings.github_token),
+        "database": database_status(),
+    }

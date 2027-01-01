@@ -7,6 +7,9 @@ python-multipart==0.0.37
 # GitHub API calls
 httpx==0.29.0
 
+# Postgres database
+psycopg[binary]==3.3.11
+
 # Reads settings from .env
 pydantic-settings==2.16.4
 
