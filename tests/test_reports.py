@@ -294,6 +294,19 @@ def test_report_from_before_the_tech_stack_still_opens(client, database, github)
     assert reports.get_sample_report("aman")[0] != share_id  # New visitors get a new report
 
 
+def test_report_from_before_other_packages_still_opens(client, database, github):
+    share_id, report = reports.get_sample_report("aman")
+    for key in ("other_packages", "other_hidden"):
+        del report["repos"][0]["tech_stack"][key]
+    with connect() as conn:
+        old = Jsonb(report | {"version": 3})
+        conn.execute("UPDATE recruiter_profiles SET profile = %s WHERE share_id = %s", [old, share_id])
+    page = client.get(f"/p/{share_id}")
+    assert page.status_code == 200
+    assert "Tech stack found" in page.text
+    assert "Other packages" not in page.text
+
+
 def test_report_in_an_old_format_is_explained(client, database, github):
     share_id, _ = reports.get_sample_report("aman")
     with connect() as conn:

@@ -16,7 +16,7 @@ from app.repo_summary import summarize
 from app.samples import SAMPLES
 from app.tech_stack import find_tech_stack
 
-REPORT_VERSION = 3  # Raise this when the saved report changes shape
+REPORT_VERSION = 4  # Raise this when the saved report changes shape
 OLDEST_VERSION = 2  # Our pages can still show reports from this version on
 REPORT_DAYS = 30
 SAMPLE_REUSE_MINUTES = 60  # Visitors share one sample report for this long
@@ -93,6 +93,8 @@ def build_repo(data):
         for item in group["items"]:
             # Languages come from GitHub's count for the whole repo, not from one file.
             item["url"] = link(item["path"]) if "path" in item else url
+    for package in tech_stack["other_packages"]:
+        package["url"] = link(package["path"])
 
     flags.sort(key=lambda flag: LEVEL_ORDER.index(flag["level"]))
     source = copied["source"]

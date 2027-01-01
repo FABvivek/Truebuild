@@ -120,6 +120,15 @@
   {% else %}
   <p>We found nothing from our list of common technologies.</p>
   {% endif %}
+  {% if repo.tech_stack.other_packages %}
+  <details>
+    <summary>Other packages</summary>
+    <ul class="files">
+      {% for package in repo.tech_stack.other_packages %}<li>{{ parts.link(package.url, package.name) }} <span class="label">{{ package.path }}</span>{% if package.is_copied %} <span class="tag">From a copied file</span>{% endif %}</li>{% endfor %}
+    </ul>
+    {% if repo.tech_stack.other_hidden %}<p class="note">and {{ repo.tech_stack.other_hidden }} more</p>{% endif %}
+  </details>
+  {% endif %}
   {% if repo.tech_stack.problems %}<p class="message">This list may be incomplete. {{ repo.tech_stack.problems | join(" ") }}</p>{% endif %}
   <p class="note">Found in the project's files. This does not show who used it or how well, and does not affect the score.</p>
 </div>

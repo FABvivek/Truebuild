@@ -142,8 +142,11 @@ To try it: `.venv\Scripts\python -m app.scoring neha` (or `aman`, or `OWNER/REPO
 `app/tech_stack.py` lists the languages, frameworks, databases and tools found in a repository. It is information only: it is worked out after the score, and never changes the score, status or flags.
 
 - **Languages** and their percentages come from GitHub's languages API.
-- **Everything else** comes from `requirements*.txt`, `pyproject.toml`, `package.json`, `pom.xml`, `build.gradle`, `Dockerfile` and Docker Compose files. They can be in subfolders, but not in library or generated folders. We read at most 8, nearest the top folder first.
-- **Only names in the fixed list in that file can appear**, and a package name must match exactly. Files are read as text, and nothing from a repository is ever run.
+- **Everything else** comes from files that list packages: `requirements*.txt`, `pyproject.toml`, `Pipfile`, `package.json`, `composer.json`, `Cargo.toml`, `go.mod`, `pom.xml`, `build.gradle(.kts)`, `Gemfile`, `*.csproj`, `pubspec.yaml`, `Dockerfile` and Docker Compose files.
+- GitHub Actions and Terraform are found from file names alone.
+- Files can be in subfolders, but not in library or generated folders. We read at most 12, nearest the top folder first, and say when some were skipped.
+- **Packages in our fixed list** are shown by name and group, and must match exactly. Up to 40 others are shown under "Other packages", exactly as written in the file.
+- Files are read as text, and nothing from a repository is ever run.
 - Each item links to the file where we found it. If that file matches the earlier repository, the item says "From a copied file".
 - If something could not be read, the page says the list may be incomplete.
 
@@ -184,7 +187,7 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 ## Known limits
 
 - Anyone with a share link can open the report until it expires after 30 days. The candidate cannot delete it earlier yet.
-- The tech stack shows what a project lists, not what its code uses. Technologies outside our fixed list, and ones added without a dependency file, are missed.
+- The tech stack shows what a project lists, not what its code uses. Technologies added without a dependency file are missed. So are indirect dependencies, Gradle version catalogs (`libs.versions.toml`) and packages added only through a Maven parent.
 - A GitHub search picks which earlier repositories we compare, preferring the same name and then more stars, because popular projects are copied more often. This uses the stars of the other repositories, never the candidate's.
 - The samples match commits by author email, because their demo commits are not linked to GitHub accounts. Emails can be faked, so this is used only for the two fixed samples, and both pages say "ownership not verified".
 - Only the 100 most recently updated repositories are listed, and only ones the user owns, not their organisations'.
