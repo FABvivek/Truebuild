@@ -1,6 +1,7 @@
 """Starts the TrueBuild web app and serves its pages."""
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import psycopg
@@ -8,7 +9,7 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import auth, github_client, key_checks, sessions
+from app import auth, github_client, key_checks, reports, sessions
 from app.config import settings
 from app.db import database_status
 from app.errors import AppError
@@ -99,7 +100,7 @@ def show_work(request: Request):
         {"name": name, "url": f"/work/{number}"}
         for number, name in enumerate(session["selected_repos"], start=1)
     ]
-    context = {"candidate": session["github_login"], "repos": repos, "is_sample": False}
+    context = {"candidate": session["github_login"], "repos": repos, "is_sample": False, "report_url": "/report"}
     return templates.TemplateResponse(request, "work.html", context)
 
 
@@ -121,7 +122,8 @@ def show_sample(request: Request, sample_id: str):
     """The same page as /work, for a made-up candidate. No sign-in needed."""
     sample = _find_sample(sample_id)
     repos = [{"name": sample["repo"], "url": f"/samples/{sample_id}/repo"}]
-    context = {"candidate": sample["name"], "repos": repos, "is_sample": True}
+    report_url = f"/samples/{sample_id}/report"
+    context = {"candidate": sample["name"], "repos": repos, "is_sample": True, "report_url": report_url}
     return templates.TemplateResponse(request, "work.html", context)
 
 
@@ -131,6 +133,47 @@ def show_sample_repo(request: Request, sample_id: str):
     return _repo_card(
         request, sample["repo"], sample["name"], lambda: github_client.get_sample_data(sample_id)
     )
+
+
+@app.post("/report")
+def create_report(request: Request):
+    """Check the visitor's picks, save the result and open its share link."""
+    session = sessions.get_session(request)
+    if session is None:
+        return _back_to_sign_in()
+    if not session["selected_repos"]:
+        return RedirectResponse("/repos", 303)
+    share_id = reports.create_report(
+        session["github_login"], session["selected_repos"], session["public_repo_count"]
+    )
+    return RedirectResponse(f"/p/{share_id}?new=1", 303)
+
+
+@app.post("/samples/{sample_id}/report")
+def open_sample_report(sample_id: str):
+    _find_sample(sample_id)
+    share_id, _ = reports.get_sample_report(sample_id)
+    return RedirectResponse(f"/p/{share_id}", 303)
+
+
+@app.get("/p/{share_id}")
+def show_report(request: Request, share_id: str, new: bool = False):
+    """The page a recruiter opens. No sign-in, and no calls to GitHub."""
+    saved = reports.get_report(share_id)
+    context = {
+        "report": saved["profile"],
+        "created_at": saved["created_at"],
+        "expires_at": saved["expires_at"],
+        "share_url": f"{settings.app_url.rstrip('/')}/p/{share_id}" if new else None,
+    }
+    return templates.TemplateResponse(request, "profile.html", context)
+
+
+@app.get("/compare")
+def compare_samples(request: Request):
+    with ThreadPoolExecutor() as pool:  # Both at once, because each can take a while
+        samples = list(pool.map(reports.get_sample_report, SAMPLES))
+    return templates.TemplateResponse(request, "compare.html", {"samples": samples})
 
 
 @app.get("/health")

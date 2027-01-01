@@ -1,0 +1,38 @@
+{# Small pieces used by profile.html and compare.html #}
+
+{% macro link(url, text) %}<a href="{{ url }}" target="_blank" rel="noopener">{{ text }}</a>{% endmacro %}
+
+{% macro count(number, word) %}{{ "{:,}".format(number) }} {{ word }}{{ "" if number == 1 else "s" }}{% endmacro %}
+
+{# A count of 0 is hidden, except when two repos are compared #}
+{% macro popularity(stars, updated, show_zero=false) %}
+{%- if stars or show_zero %}<span>{{ count(stars, "star") }}</span> {% endif %}<span>Last updated {{ updated or "never" }}</span>
+{%- endmacro %}
+
+{% macro status(repo) %}<strong class="status {{ 'flagged' if repo.status.startswith('Flagged') else 'strong' if repo.status.startswith('Strong') else 'attention' }}">{{ repo.status }}</strong>{% endmacro %}
+
+{% macro level(flag) %}<span class="tag level-{{ flag.level }}">{{ {"red": "Red flag", "amber": "Amber flag", "green": "No concern found", "not_completed": "Not completed", "too_small": "Too small to judge"}[flag.level] }}</span>{% endmacro %}
+
+{% macro earlier_repo(repo) %}
+<table class="side-by-side">
+  <thead><tr><td></td><th scope="col">This repo</th><th scope="col">Earlier repo</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Repo</th><td>{{ link(repo.url, repo.name) }}</td><td>{{ link(repo.source.url, repo.source.full_name) }}</td></tr>
+    <tr><th scope="row">On GitHub</th><td class="facts">{{ popularity(repo.stars, repo.updated, true) }}</td><td class="facts">{{ popularity(repo.source.stars, repo.source.updated, true) }}</td></tr>
+  </tbody>
+</table>
+{% endmacro %}
+
+{% macro limits() %}
+<section class="card work">
+  <h2>What this report cannot tell you</h2>
+  <ul>
+    <li>The score measures how much evidence we can see, not talent or code quality. A low score does not mean the person lacks the skill.</li>
+    <li>A flag is a reason to ask, not proof. Forks, shared templates and work moved between accounts can also match.</li>
+    <li>Only exact copies are found. An edited copy, or an original we did not compare, can be missed.</li>
+    <li>We read the newest 200 commits, and the code in up to 50 of the candidate's own.</li>
+    <li>Commit dates and names come from Git, and can be changed by the author.</li>
+    <li>We cannot see private work, or whether someone else or an AI tool helped.</li>
+  </ul>
+</section>
+{% endmacro %}

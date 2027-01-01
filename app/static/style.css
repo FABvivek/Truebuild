@@ -10,6 +10,7 @@
   --accent-text: #ffffff;
   --tint: #e6f0ec;
   --error: #a3271c;
+  --amber: #8a5300;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,6 +25,7 @@
     --accent-text: #0e1f1a;
     --tint: #1f332d;
     --error: #ff9d90;
+    --amber: #f0b85c;
   }
 }
 
@@ -215,3 +217,22 @@ label[for="profile-link"] { display: block; margin-bottom: 0.5rem; font-weight: 
   .stats { grid-template-columns: repeat(2, 1fr); }
   .stats dd { font-size: 1.125rem; }
 }
+
+/* Recruiter report */
+
+.work h4 { margin: 0 0 0.25rem; font-size: 1rem; }
+.work details { margin: 0.5rem 0; }
+.work summary { cursor: pointer; }
+.work ul:not(.commits) { padding-left: 1.25rem; }
+.message > p { margin: 0.25rem 0; }
+.evidence { padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.result { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.status { padding: 0.25rem 0.75rem; border: 2px solid var(--control); border-radius: 0.5rem; }
+.status.strong { border-color: var(--accent); }
+.status.attention, .level-amber { border-color: var(--amber); color: var(--amber); }
+.status.flagged, .level-red { border-color: var(--error); color: var(--error); }
+@media (min-width: 56rem) { .columns { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 1.25rem; } }
+.side-by-side { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.side-by-side th, .side-by-side td { padding: 0.5rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.side-by-side td.facts { display: table-cell; }
+.side-by-side td.facts span { display: block; }

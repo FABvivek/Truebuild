@@ -12,7 +12,7 @@ def make_files(*shas, folder="src"):
 
 
 def make_repo(name, created="2020-01-01T00:00:00Z", stars=0):
-    return {"full_name": name, "url": f"https://github.com/{name}", "created_at": created, "stars": stars}
+    return {"full_name": name, "url": f"https://github.com/{name}", "created_at": created, "stars": stars, "updated": "2024-01-01"}
 
 
 def make_data(files, parent=None):

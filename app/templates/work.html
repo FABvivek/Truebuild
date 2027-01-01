@@ -16,8 +16,13 @@
 {% if is_sample %}
 <p class="message"><strong>Sample profile, ownership not verified.</strong> {{ candidate }} is a made-up candidate. The data is read live from a demo repository.</p>
 {% endif %}
-<p>These are plain facts about the work of <strong>{{ candidate }}</strong>, not a judgement. The skill profile is coming soon.
+<p>These are plain facts about the work of <strong>{{ candidate }}</strong>, not a judgement.
 {% if is_sample %}<a href="/">Back to the home page</a>{% else %}<a href="/repos">Change repositories</a>{% endif %}</p>
+
+<form method="post" action="{{ report_url }}" class="actions">
+  <button class="primary">{{ "Open the skill report" if is_sample else "Create my skill report" }}</button>
+</form>
+<p class="note">This can take up to a minute.{% if not is_sample %} It makes a link that anyone you send it to can open.{% endif %}</p>
 
 {% for repo in repos %}
 <section class="card work" hx-get="{{ repo.url }}" hx-trigger="load, retry">

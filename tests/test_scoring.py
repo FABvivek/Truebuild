@@ -26,6 +26,8 @@ def commit(*files, day=1, by_candidate=True, merge=False):
     return {
         "by_candidate": by_candidate,
         "is_merge": merge,
+        "url": f"https://github.com/me/demo/commit/{day}",
+        "message": f"Work on day {day}",
         "authored_at": f"2026-12-{day:02}T10:00:00Z",
         "files": list(files),
     }
@@ -191,6 +193,7 @@ def test_each_quality_item():
         return score([commit(change("a.py"), change(path, ["x"]))], readme=readme)["skills"][0]["quality_points"]
 
     assert quality("tests/test_a.py") == 10
+    assert quality("tests/conftest.py") == 0  # Only helps other tests
     assert quality("README.md", README) == 5
     assert quality("README.md", {"path": "README.md", "text": "# Demo\nMy project."}) == 0
     assert quality("pyproject.toml") == 5

@@ -2,7 +2,7 @@
 
 Turns a candidate's real GitHub work into a skill profile a recruiter can check in under 2 minutes.
 
-**Status:** in development. Signing in with GitHub (or with a key in your GitHub bio as a backup), choosing repositories and seeing what we read from them work. Both sample candidates work too. The skill profile is not built yet.
+**Status:** in development. Signing in with GitHub (or with a key in your GitHub bio as a backup), choosing repositories and seeing what we read from them work. So do the two sample candidates, and the skill report that opens through a share link.
 
 ## Setup (Windows PowerShell)
 
@@ -37,7 +37,7 @@ Open http://127.0.0.1:8000. The home page works without a GitHub token or a data
 | `sessions` | Signed-in visitors: a hash of the session token, the username, the number of public repositories and the chosen repositories |
 | `key_checks` | Keys waiting to be found in a GitHub bio |
 | `github_cache` | Saved GitHub API responses |
-| `recruiter_profiles` | Finished skill profiles that recruiters open by link |
+| `recruiter_profiles` | Finished skill reports that recruiters open by link, kept for 30 days |
 
 ### GitHub token
 
@@ -82,7 +82,7 @@ After someone saves their picks, `/work` shows these facts. Each repository load
 
 ## Authenticity checks
 
-`app/authenticity.py` runs four checks. Each returns a level, a plain reason and a link to the evidence. They are not shown on a page yet.
+`app/authenticity.py` runs four checks. Each returns a level, a plain reason and a link to the evidence.
 
 | Check | Red | Amber |
 |---|---|---|
@@ -114,7 +114,7 @@ To try it: `.venv\Scripts\python -m app.authenticity aman` (or `neha`, or `OWNER
 
 ## Score and status
 
-`app/scoring.py` scores the evidence for Python and JavaScript (including TypeScript) out of 100. The best skill is the main score. It is not shown on a page yet.
+`app/scoring.py` scores the evidence for Python and JavaScript (including TypeScript) out of 100. The best skill is the main score.
 
 | Part | Points | Rule |
 |---|---|---|
@@ -136,6 +136,18 @@ The first status that fits is used, and always comes with a reason:
 | Flagged: too little evidence | Below 35 |
 
 To try it: `.venv\Scripts\python -m app.scoring neha` (or `aman`, or `OWNER/REPO`).
+
+## Skill report and share link
+
+On `/work`, **Create my skill report** runs the checks and the score on the chosen repositories. `app/reports.py` saves the result in `recruiter_profiles` under a random ID and opens it at `/p/SHARE-ID`. Recruiters need no account, and opening a report makes no calls to GitHub.
+
+- **Evidence:** every skill and flag links to a file, commit or repository on GitHub. Links to the candidate's files point to the version we read.
+- **Choice of repositories:** the report says how many of their public repositories the candidate chose, and that the others were not checked.
+- **Stars** show popularity, not skill, and `score_repo` never uses them. A count of 0 is hidden, except next to the earlier repository that files match.
+- **Last updated** is the date code was last pushed. GitHub's own "updated" date also changes when someone adds a star.
+- **A report is a snapshot.** It does not change when the repository does.
+
+`/compare` shows Aman's and Neha's real results on one page. A sample's report is reused for an hour, so that visitors do not each start a new check.
 
 ## Sample candidates
 
@@ -159,7 +171,8 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 
 ## Known limits
 
-- No GitHub analysis exists yet, so the app cannot assess anyone.
+- Anyone with a share link can open the report until it expires after 30 days. The candidate cannot delete it earlier yet.
+- A GitHub search picks which earlier repositories we compare, preferring the same name and then more stars, because popular projects are copied more often. This uses the stars of the other repositories, never the candidate's.
 - The samples match commits by author email, because their demo commits are not linked to GitHub accounts. Emails can be faked, so this is used only for the two fixed samples, and both pages say "ownership not verified".
 - Only the 100 most recently updated repositories are listed, and only ones the user owns, not their organisations'.
 - The limit of 10 bio key checks is per browser. Clearing cookies gets around it, so it prevents accidents rather than deliberate abuse of our GitHub request limit.

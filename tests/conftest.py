@@ -27,5 +27,6 @@ def database(ignore_real_settings, monkeypatch):
     yield
     with connect() as conn:
         conn.execute("DELETE FROM sessions WHERE github_login = 'test-user'")
+        conn.execute("DELETE FROM recruiter_profiles WHERE github_login IN ('test-user', 'sample:aman', 'sample:neha')")
         conn.execute("DELETE FROM key_checks WHERE github_login = 'test-user'")
         conn.execute("DELETE FROM github_cache WHERE cache_key LIKE %s", ["%test-user%"])

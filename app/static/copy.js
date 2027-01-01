@@ -1,4 +1,4 @@
-// Copies the key. If the browser blocks copying, selects it to copy by hand.
+// Copies the key or share link. If the browser blocks copying, selects it to copy by hand.
 const button = document.querySelector("#copy-key");
 const key = document.querySelector("#key");
 const status = document.querySelector("#copy-status");
@@ -9,6 +9,6 @@ button.addEventListener("click", async () => {
     status.textContent = "Copied";
   } catch {
     window.getSelection().selectAllChildren(key);
-    status.textContent = "Key selected. Copy it by hand.";
+    status.textContent = "Selected. Copy it by hand.";
   }
 });

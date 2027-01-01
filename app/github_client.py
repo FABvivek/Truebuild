@@ -216,7 +216,7 @@ def _read_repo(full_name, candidate_key, is_candidate):
 
     # Each candidate has their own copy, because it marks which commits are theirs.
     # Raise the version when the saved data changes shape, so old results are not used.
-    cache_key = f"repo:v4:{full_name.lower()}:{candidate_key}"
+    cache_key = f"repo:v5:{full_name.lower()}:{candidate_key}"
     data = cache.get(cache_key)
     if data is None:
         data, complete = _fetch_repo_data(full_name, is_candidate)
@@ -291,6 +291,8 @@ def _get_details(full_name):
             "full_name": parent["full_name"],
             "url": parent["html_url"],
             "created_at": parent["created_at"],
+            "stars": parent["stargazers_count"],
+            "updated": (parent["pushed_at"] or "")[:10],
         },
     }
 
@@ -334,6 +336,7 @@ def search_older_repos(name, created_before):
             "url": repo["html_url"],
             "created_at": repo["created_at"],
             "stars": repo["stargazers_count"],
+            "updated": (repo["pushed_at"] or "")[:10],
         }
         for repo in answer["items"]
         if repo["size"] > 0  # Leave out empty repos

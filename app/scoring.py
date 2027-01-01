@@ -59,7 +59,7 @@ def skill_of(path):
 
 def is_test(path):
     parts = PurePosixPath(path.lower())
-    in_folder = TEST_FOLDERS & set(parts.parts[:-1]) and parts.name != "__init__.py"
+    in_folder = TEST_FOLDERS & set(parts.parts[:-1]) and parts.name not in ("__init__.py", "conftest.py")
     return bool(in_folder or re.fullmatch(TEST_FILES, parts.name))
 
 
@@ -77,6 +77,7 @@ def score_repo(data, copied, flags):
 
     lines_per_file = {skill: Counter() for skill in SKILLS}
     lines_per_day = {skill: Counter() for skill in SKILLS}
+    commits_per_day = {skill: {} for skill in SKILLS}  # Day -> {commit link: message}
     changed_paths = set()
     unreadable = 0
     for commit in commits:
@@ -94,17 +95,31 @@ def score_repo(data, copied, flags):
             lines = count_meaningful_lines(file["patch"], skill)
             lines_per_file[skill][path] += lines
             # Small commits on the same day add up, and are never a problem.
-            lines_per_day[skill][commit["authored_at"][:10]] += lines
+            day = commit["authored_at"][:10]
+            lines_per_day[skill][day] += lines
+            if lines:
+                commits_per_day[skill].setdefault(day, {})[commit["url"]] = commit["message"]
 
     own_paths = changed_paths & {file["path"] for file in data["files"]}  # Still in the repo
     skills = []
     for skill in SKILLS:
         files = [
-            path
-            for path, lines in lines_per_file[skill].items()
+            {"path": path, "lines": lines}
+            for path, lines in lines_per_file[skill].most_common()  # Biggest first
             if lines >= MIN_LINES and path in own_paths
         ]
-        days = [day for day, lines in lines_per_day[skill].items() if lines >= MIN_LINES]
+        days = [
+            {
+                "date": day,
+                "lines": lines,
+                "commits": [
+                    {"url": url, "message": message}
+                    for url, message in commits_per_day[skill][day].items()
+                ],
+            }
+            for day, lines in sorted(lines_per_day[skill].items())
+            if lines >= MIN_LINES
+        ]
         in_repo = any(skill_of(file["path"]) == skill for file in data["files"])
         if in_repo or files:
             skills.append(_score_skill(skill, files, days, own_paths, data["readme"]))
@@ -126,17 +141,18 @@ def score_repo(data, copied, flags):
 
 
 def _score_skill(skill, files, days, own_paths, readme):
-    found = []
+    found = {}  # Quality item -> the file that shows it
     if files:  # Without own code, a README or CI file says nothing about this skill
-        if any(is_test(path) and skill_of(path) == skill for path in own_paths):
-            found.append("tests")
-        if readme and readme["path"] in own_paths and SETUP_STEPS.search(readme["text"]):
-            found.append("README with setup steps")
-        names = [PurePosixPath(path.lower()).name for path in own_paths]
-        if any(re.fullmatch(DEPENDENCY_FILES[skill], name) for name in names):
-            found.append("dependency file")
-        if any(re.fullmatch(CI_FILES, path.lower()) for path in own_paths):
-            found.append("CI")
+        for path in sorted(own_paths, reverse=True):  # So the first in the alphabet is kept
+            if is_test(path) and skill_of(path) == skill:
+                found["tests"] = path
+            if readme and path == readme["path"] and SETUP_STEPS.search(readme["text"]):
+                found["README with setup steps"] = path
+            if re.fullmatch(DEPENDENCY_FILES[skill], PurePosixPath(path.lower()).name):
+                found["dependency file"] = path
+            if re.fullmatch(CI_FILES, path.lower()):
+                found["CI"] = path
+        found = {name: found[name] for name in QUALITY_POINTS if name in found}
 
     file_points = min(len(files) * POINTS_PER_FILE, MAX_FILE_POINTS)
     day_points = min(len(days) * POINTS_PER_DAY, MAX_DAY_POINTS)
@@ -147,8 +163,9 @@ def _score_skill(skill, files, days, own_paths, readme):
         "file_points": file_points,
         "day_points": day_points,
         "quality_points": quality_points,
-        "own_files": sorted(files),
+        "own_files": files,
         "active_days": len(days),
+        "days": days,
         "quality_found": found,
         "quality_missing": [name for name in QUALITY_POINTS if name not in found],
     }

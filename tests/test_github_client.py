@@ -135,8 +135,12 @@ def test_reads_fork_parent(github):
         "full_name": "someone/original",
         "html_url": "https://github.com/someone/original",
         "created_at": "2020-01-01T00:00:00Z",
+        "stargazers_count": 5,
+        "pushed_at": "2024-02-03T00:00:00Z",
     }
-    assert read()["details"]["parent"]["full_name"] == "someone/original"
+    parent = read()["details"]["parent"]
+    assert parent["full_name"] == "someone/original"
+    assert (parent["stars"], parent["updated"]) == (5, "2024-02-03")
 
 
 def test_limits_commits_and_commits_with_files(github):
@@ -263,9 +267,10 @@ def test_search_for_older_repos(github):
         "html_url": "https://github.com/someone/demo",
         "created_at": "2020-01-01T00:00:00Z",
         "stargazers_count": 3,
+        "pushed_at": "2024-02-03T00:00:00Z",
         "size": 10,
     }
     github.replies["/search/repositories"] = httpx.Response(200, json={"items": [item, item | {"size": 0}]})
     found = github_client.search_older_repos("demo", "2026-01-01T00:00:00Z")
     assert [repo["full_name"] for repo in found] == ["someone/demo"]
-    assert found[0]["stars"] == 3
+    assert (found[0]["stars"], found[0]["updated"]) == (3, "2024-02-03")

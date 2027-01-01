@@ -103,7 +103,7 @@ def check_copied_files(data):
     - "too_small": there are not enough files to compare
     """
     details = data["details"]
-    cache_key = f"copies:v1:{details['full_name'].lower()}:{details['pushed_at']}"
+    cache_key = f"copies:v2:{details['full_name'].lower()}:{details['pushed_at']}"
     result = cache.get(cache_key)
     if result is None:
         result = _compare_with_originals(data)
@@ -168,6 +168,8 @@ def _find_possible_originals(details):
             "full_name": repo["full_name"],
             "url": repo["url"],
             "created_at": repo["created_at"],
+            "stars": repo["stars"],  # For display only
+            "updated": repo["updated"],
             "is_fork_parent": repo is parent,
         }
         for repo in found

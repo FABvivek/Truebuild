@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% import "report_parts.html" as parts %}
+
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block title %}{{ report.candidate }}'s skill report - TrueBuild{% endblock %}
+
+{% block content %}
+<h1>{{ report.candidate }}'s skill report</h1>
+
+{% if share_url %}
+<div class="message" role="status">
+  <p><strong>Your report is saved.</strong> Anyone with this link can open it until {{ expires_at.strftime("%d %b %Y") }}:</p>
+  <p class="key"><span id="key">{{ share_url }}</span> <button type="button" id="copy-key">Copy link</button> <span id="copy-status"></span></p>
+</div>
+<script src="{{ static_url('copy.js') }}" defer></script>
+{% endif %}
+
+{% if report.is_sample %}
+<p class="message"><strong>Sample profile, ownership not verified.</strong> {{ report.candidate }} is a made-up candidate. The results are real, and come from a demo repository.</p>
+{% else %}
+<p>The candidate showed that they control the GitHub account {{ parts.link("https://github.com/" ~ report.candidate, report.candidate) }}. This does not show who wrote the code.</p>
+{% endif %}
+
+{% set chosen = report.repos | length %}
+{% if report.is_sample %}
+<p>This sample covers {{ parts.count(chosen, "demo repo") }}.</p>
+{% elif chosen < report.public_repo_count %}
+<p>The candidate chose {{ chosen }} of their {{ report.public_repo_count }} public repos. The others were not checked.</p>
+{% else %}
+<p>The candidate chose {{ chosen }} of their {{ report.public_repo_count }} public {{ "repo" if chosen == 1 else "repos" }}, so none were left out.</p>
+{% endif %}
+<p class="note">College not shown: judge the work. Stars show popularity, not skill. Report made {{ created_at.strftime("%d %b %Y") }}.</p>
+
+{% for repo in report.repos %}
+<section class="card work">
+  <h2>{{ parts.link(repo.url, repo.name) }}{% if repo.is_fork %} <span class="tag">Fork</span>{% endif %}</h2>
+  <p class="facts">{{ parts.popularity(repo.stars, repo.updated) }}</p>
+
+  <p class="result">{{ parts.status(repo) }} <span>{{ repo.score }} out of 100{% if repo.main_skill %} for {{ repo.main_skill }}{% endif %}</span></p>
+  <p>{{ repo.reason }}</p>
+  <p><strong>{{ repo.activity }}</strong></p>
+  {% for note in repo.warnings + repo.notes %}<p class="note">{{ note }}</p>{% endfor %}
+
+  {% if repo.source and repo.match_count %}
+  <h3>Matching files in an earlier repo</h3>
+  {{ parts.earlier_repo(repo) }}
+  <details>
+    <summary>Show {{ "the first " if repo.match_count > repo.matches | length }}{{ parts.count(repo.matches | length, "identical file") }}{% if repo.match_count > repo.matches | length %} of {{ repo.match_count }}{% endif %}</summary>
+    <ul>
+      {% for match in repo.matches %}<li>{{ parts.link(match.url, match.path) }} is the same as {{ parts.link(match.source_url, "the earlier " ~ match.source_path) }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
+  <h3>Skills and their evidence</h3>
+  {% for skill in repo.skills %}
+  <div class="evidence">
+    <h4>{{ skill.skill }}: {{ skill.score }} out of 100</h4>
+    {% if skill.own_files %}
+    <p class="note">Own files {{ skill.file_points }} of 50, work over time {{ skill.day_points }} of 25, quality {{ skill.quality_points }} of 25</p>
+    <ul>
+      {% for file in skill.own_files[:5] %}<li>{{ parts.link(file.url, file.path) }}, {{ parts.count(file.lines, "meaningful line") }}</li>{% endfor %}
+      {% for item in skill.quality_found %}<li>{{ item.name[0] | upper }}{{ item.name[1:] }}: {{ parts.link(item.url, item.path) }}</li>{% endfor %}
+    </ul>
+    {% if skill.own_files | length > 5 %}
+    <details>
+      <summary>Show {{ parts.count(skill.own_files | length - 5, "more file") }}</summary>
+      <ul>{% for file in skill.own_files[5:] %}<li>{{ parts.link(file.url, file.path) }}, {{ parts.count(file.lines, "meaningful line") }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+    {% else %}
+    <p>No file here has enough of the candidate's own {{ skill.skill }} code. {{ parts.link(repo.url, "See the repo") }}</p>
+    {% endif %}
+    {% if skill.days %}
+    <details>
+      <summary>Show the commits from {{ parts.count(skill.days | length, "active day") }}</summary>
+      <ul>
+        {% for day in skill.days %}<li>{{ day.date }}, {{ parts.count(day.lines, "meaningful line") }}:
+          {% for commit in day.commits %}{{ parts.link(commit.url, commit.message or "No message") }}{% if not loop.last %}; {% endif %}{% endfor %}</li>{% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  </div>
+  {% else %}
+  <p>We found no Python or JavaScript code. {{ parts.link(repo.url, "See the repo") }}</p>
+  {% endfor %}
+
+  <h3>Checks</h3>
+  <ul class="commits">
+    {% for flag in repo.flags %}
+    <li><strong>{{ flag.check }}</strong> {{ parts.level(flag) }}<br>{{ flag.reason }} {{ parts.link(flag.evidence_url, "See the evidence") }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+
+{{ parts.limits() }}
+{% endblock %}
