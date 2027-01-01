@@ -137,9 +137,19 @@ The first status that fits is used, and always comes with a reason:
 
 To try it: `.venv\Scripts\python -m app.scoring neha` (or `aman`, or `OWNER/REPO`).
 
+## Tech stack
+
+`app/tech_stack.py` lists the languages, frameworks, databases and tools found in a repository. It is information only: it is worked out after the score, and never changes the score, status or flags.
+
+- **Languages** and their percentages come from GitHub's languages API.
+- **Everything else** comes from `requirements*.txt`, `pyproject.toml`, `package.json`, `pom.xml`, `build.gradle`, `Dockerfile` and Docker Compose files. They can be in subfolders, but not in library or generated folders. We read at most 8, nearest the top folder first.
+- **Only names in the fixed list in that file can appear**, and a package name must match exactly. Files are read as text, and nothing from a repository is ever run.
+- Each item links to the file where we found it. If that file matches the earlier repository, the item says "From a copied file".
+- If something could not be read, the page says the list may be incomplete.
+
 ## Skill report and share link
 
-`/work` and the sample pages show the report for each chosen repository: result, authenticity checks, score breakdown, skills and repo facts. `app/reports.py` builds it from the checks and the score.
+`/work` and the sample pages show the report for each chosen repository: result, authenticity checks, score breakdown, skills, tech stack and repo facts. `app/reports.py` builds it from the checks and the score.
 
 **Create a share link** saves the same report in `recruiter_profiles` under a random ID, and opens it at `/p/SHARE-ID`. Recruiters need no account, and opening a report makes no calls to GitHub.
 
@@ -174,6 +184,7 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 ## Known limits
 
 - Anyone with a share link can open the report until it expires after 30 days. The candidate cannot delete it earlier yet.
+- The tech stack shows what a project lists, not what its code uses. Technologies outside our fixed list, and ones added without a dependency file, are missed.
 - A GitHub search picks which earlier repositories we compare, preferring the same name and then more stars, because popular projects are copied more often. This uses the stars of the other repositories, never the candidate's.
 - The samples match commits by author email, because their demo commits are not linked to GitHub accounts. Emails can be faked, so this is used only for the two fixed samples, and both pages say "ownership not verified".
 - Only the 100 most recently updated repositories are listed, and only ones the user owns, not their organisations'.

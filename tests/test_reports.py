@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
 from app import github_client, reports, sessions
 from app.db import connect
@@ -41,6 +42,7 @@ def make_data(stars=0, name="test-user/demo", message="Add <b>notes</b>"):
         },
         "files": [{"path": path, "sha": path, "size": 10} for path in paths],
         "readme": None,
+        "languages": {"Python": 100},
         "commits": [{
             "sha": "abc123", "url": f"{URL}/commit/abc123", "message": message, "author_login": "test-user",
             "author_email": "private@example.com", "authored_at": "2026-12-20T10:00:00Z",
@@ -277,6 +279,19 @@ def test_wrong_and_expired_links_are_explained(client, database, github, session
         response = client.get(f"/p/{link}")
         assert response.status_code == 404
         assert "may have expired" in response.text
+
+
+def test_report_from_before_the_tech_stack_still_opens(client, database, github):
+    share_id, report = reports.get_sample_report("aman")
+    del report["repos"][0]["tech_stack"]
+    old = Jsonb(report | {"version": 2})
+    with connect() as conn:
+        conn.execute("UPDATE recruiter_profiles SET profile = %s WHERE share_id = %s", [old, share_id])
+    page = client.get(f"/p/{share_id}")
+    assert page.status_code == 200
+    assert "Score breakdown" in page.text
+    assert "Tech stack found" not in page.text
+    assert reports.get_sample_report("aman")[0] != share_id  # New visitors get a new report
 
 
 def test_report_in_an_old_format_is_explained(client, database, github):

@@ -216,7 +216,7 @@ def _read_repo(full_name, candidate_key, is_candidate):
 
     # Each candidate has their own copy, because it marks which commits are theirs.
     # Raise the version when the saved data changes shape, so old results are not used.
-    cache_key = f"repo:v5:{full_name.lower()}:{candidate_key}"
+    cache_key = f"repo:v6:{full_name.lower()}:{candidate_key}"
     data = cache.get(cache_key)
     if data is None:
         data, complete = _fetch_repo_data(full_name, is_candidate)
@@ -234,12 +234,13 @@ def _fetch_repo_data(full_name, is_candidate):
     if total_commits > len(commits):
         warnings.append(f"Only the newest {len(commits)} of {total_commits} commits were read.")
 
-    files, readme = [], None
+    files, readme, languages = [], None, {}
     if tree_sha:  # An empty repo has no tree
         files, truncated = _get_files(full_name, tree_sha)
         if truncated:
             warnings.append("This repository is too large for GitHub to list every file.")
         readme = _get_readme(full_name)
+        languages = _get_languages(full_name)
 
     for commit in commits:
         commit["by_candidate"] = is_candidate(commit)
@@ -259,11 +260,12 @@ def _fetch_repo_data(full_name, is_candidate):
         "is_empty": tree_sha is None,
         "files": files,
         "readme": readme,
+        "languages": languages,
         "commits": commits,
         "total_commits": total_commits,
         "warnings": warnings,
     }
-    return data, failed == 0
+    return data, failed == 0 and languages is not None
 
 
 def _get_details(full_name):
@@ -314,9 +316,28 @@ def _get_readme(full_name):
         answer = _api_get(f"/repos/{full_name}/readme")
     except NotFound:
         return None
-    text = base64.b64decode(answer["content"]).decode("utf-8", errors="replace")
-    # Postgres cannot store the NUL character, which appears in UTF-16 files.
-    return {"path": answer["path"], "text": text.replace("\x00", "")[:MAX_README_LENGTH]}
+    return {"path": answer["path"], "text": _decode(answer["content"])[:MAX_README_LENGTH]}
+
+
+def _decode(content):
+    """Turn GitHub's base64 content into text."""
+    raw = base64.b64decode(content)
+    # PowerShell often saves files such as requirements.txt as UTF-16.
+    encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    return raw.decode(encoding, errors="replace").replace("\x00", "")  # Postgres cannot store NUL
+
+
+def _get_languages(full_name):
+    """Return the bytes in each language, or None if it failed. The report works without it."""
+    try:
+        return _api_get(f"/repos/{full_name}/languages")
+    except AppError:
+        return None
+
+
+def get_file_text(full_name, sha):
+    """Return the text of one file, found by its blob SHA."""
+    return _decode(_api_get(f"/repos/{full_name}/git/blobs/{sha}")["content"])
 
 
 def get_newest_files(full_name):

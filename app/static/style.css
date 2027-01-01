@@ -208,6 +208,10 @@ summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text
 .bar { grid-column: 1 / -1; height: 3px; background: var(--line); }
 .bar span { display: block; height: 100%; background: var(--text); transform-origin: left; }
 
+.tech { display: grid; gap: 1.5rem 2rem; margin: 0 0 1.5rem; }
+.tech dt { margin-bottom: 0.25rem; color: var(--muted); }
+.tech dd { margin: 0; padding: 0.25rem 0; }
+
 .repo-facts { margin: 0; padding: 1.25rem 0; border-top: 1px solid var(--line); }
 .repo-facts > summary { font-weight: 600; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem 1rem; margin: 1.5rem 0; }
@@ -248,6 +252,7 @@ code { font: 0.9375rem var(--mono); }
 @media (min-width: 56rem) {
   .result { grid-template-columns: 15rem 1fr; align-items: start; padding-bottom: 3.5rem; }
   .part { grid-template-columns: 15rem 1fr; padding: 2.5rem 0; }
+  .tech { grid-template-columns: 1fr 1fr; }
   .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; }
   .columns .result { grid-template-columns: 1fr; }
 }

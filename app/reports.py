@@ -14,8 +14,10 @@ from app.db import connect
 from app.errors import AppError
 from app.repo_summary import summarize
 from app.samples import SAMPLES
+from app.tech_stack import find_tech_stack
 
-REPORT_VERSION = 2  # Raise this when the saved report changes shape
+REPORT_VERSION = 3  # Raise this when the saved report changes shape
+OLDEST_VERSION = 2  # Our pages can still show reports from this version on
 REPORT_DAYS = 30
 SAMPLE_REUSE_MINUTES = 60  # Visitors share one sample report for this long
 MATCHES_SHOWN = 10
@@ -85,6 +87,13 @@ def build_repo(data):
             for name, path in skill["quality_found"].items()
         ]
 
+    # Worked out after the score, which never sees it.
+    tech_stack = find_tech_stack(data, copied)
+    for group in tech_stack["groups"]:
+        for item in group["items"]:
+            # Languages come from GitHub's count for the whole repo, not from one file.
+            item["url"] = link(item["path"]) if "path" in item else url
+
     flags.sort(key=lambda flag: LEVEL_ORDER.index(flag["level"]))
     source = copied["source"]
     return result | {
@@ -98,6 +107,7 @@ def build_repo(data):
         "flags": flags,
         "rules": RULES,
         "facts": summarize(data),
+        "tech_stack": tech_stack,
         "source": source,
         "match_count": len(copied["matches"]),
         "matches": [
@@ -171,7 +181,7 @@ def get_report(share_id):
         ).fetchone()
     if row is None:
         raise AppError("We could not find this report. The link may be wrong or may have expired.", 404)
-    if row["profile"].get("version") != REPORT_VERSION:
+    if row["profile"].get("version", 1) < OLDEST_VERSION:
         raise AppError("This report was made by an older version of TrueBuild. Please ask for a new link.", 410)
     return row
 

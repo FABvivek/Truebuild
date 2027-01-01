@@ -52,6 +52,7 @@ class FakeGitHub:
             ],
         }
         self.readme = None
+        self.languages = {"Python": 900, "HTML": 100}
         self.replies = {}  # Path -> response to send instead of the normal one
 
     def request(self, method, url, headers, **options):
@@ -64,6 +65,8 @@ class FakeGitHub:
             return httpx.Response(200, json=self.commit_page(options["json"]["variables"]))
         if path == f"/repos/{REPO}":
             return httpx.Response(200, json=self.details)
+        if path == f"/repos/{REPO}/languages":
+            return httpx.Response(200, json=self.languages)
         if path == f"/repos/{REPO}/readme":
             if self.readme is None:
                 return httpx.Response(404, json={})
@@ -168,6 +171,21 @@ def test_reads_readme_if_there_is_one(github):
     assert read()["readme"] is None
     github.readme = "# Demo\nRun \x00 it"
     assert read()["readme"] == {"path": "README.md", "text": "# Demo\nRun  it"}
+
+
+def test_reads_languages_and_works_without_them(github):
+    assert read()["languages"] == {"Python": 900, "HTML": 100}
+    github.replies[f"/repos/{REPO}/languages"] = httpx.Response(500)
+    data = read()
+    assert data["languages"] is None
+    assert len(data["commits"]) == 1
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16"])
+def test_reads_a_file_in_common_encodings(github, encoding):
+    content = base64.b64encode("fastapi==1.0".encode(encoding)).decode()
+    github.replies[f"/repos/{REPO}/git/blobs/abc"] = httpx.Response(200, json={"content": content})
+    assert github_client.get_file_text(REPO, "abc") == "fastapi==1.0"
 
 
 def test_empty_repo(github):
