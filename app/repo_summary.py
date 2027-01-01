@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 
 COMMITS_SHOWN = 10
 FILE_TYPES_SHOWN = 5
+FILES_SHOWN = 20  # For each commit
 
 
 def summarize(data):
@@ -22,10 +23,12 @@ def summarize(data):
     file_types = Counter(
         PurePosixPath(file["path"]).suffix.lower() or "no extension" for file in data["files"]
     )
+    details = data["details"]
     return {
-        "details": data["details"],
+        "description": details["description"],
+        "language": details["language"],
+        "parent": details["parent"],
         "is_empty": data["is_empty"],
-        "warnings": data["warnings"],
         "file_count": len(data["files"]),
         "file_types": file_types.most_common(FILE_TYPES_SHOWN),
         "commits_read": len(data["commits"]),
@@ -33,6 +36,20 @@ def summarize(data):
         "other_commits": others,
         "unlinked_commits": unlinked,
         "own_lines_added": sum(commit["lines_added"] for commit in own_work),
-        "recent_commits": own_work[:COMMITS_SHOWN],
+        "recent_commits": [_shorten(commit) for commit in own_work[:COMMITS_SHOWN]],
         "own_work_count": len(own_work),
+    }
+
+
+def _shorten(commit):
+    """Keep only what we show. This leaves out email addresses and the code itself."""
+    files = commit["files"]  # None when they were not read
+    return {
+        "url": commit["url"],
+        "message": commit["message"],
+        "date": commit["authored_at"][:10],
+        "lines_added": commit["lines_added"],
+        "file_count": len(files or []),
+        "files": files
+        and [{"path": f["path"], "lines_added": f["lines_added"]} for f in files[:FILES_SHOWN]],
     }

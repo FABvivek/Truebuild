@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}{{ candidate }}'s GitHub work - TrueBuild{% endblock %}
+{% block title %}{{ candidate }}'s report - TrueBuild{% endblock %}
+{% block main_class %}wrap{% endblock %}
 
 {% block account %}
 {% if not is_sample %}
@@ -12,23 +13,38 @@
 {% endblock %}
 
 {% block content %}
-<h1>What we read from GitHub</h1>
-{% if is_sample %}
-<p class="message"><strong>Sample profile, ownership not verified.</strong> {{ candidate }} is a made-up candidate. The data is read live from a demo repository.</p>
-{% endif %}
-<p>These are plain facts about the work of <strong>{{ candidate }}</strong>, not a judgement.
-{% if is_sample %}<a href="/">Back to the home page</a>{% else %}<a href="/repos">Change repositories</a>{% endif %}</p>
-
-<form method="post" action="{{ report_url }}" class="actions">
-  <button class="primary">{{ "Open the skill report" if is_sample else "Create my skill report" }}</button>
-</form>
-<p class="note">This can take up to a minute.{% if not is_sample %} It makes a link that anyone you send it to can open.{% endif %}</p>
+<div class="report-head">
+  <h1>{{ candidate }}'s report</h1>
+  {% if is_sample %}
+  <p><strong>Sample profile, ownership not verified.</strong> {{ candidate }} is a made-up candidate. The results are worked out live from a demo repository.</p>
+  {% else %}
+  <p>{{ repos | length }} of {{ public_repo_count }} public {{ "repo" if public_repo_count == 1 else "repos" }} checked. <a href="/repos">Change repositories</a></p>
+  {% endif %}
+  <form method="post" action="{{ report_url }}" class="actions">
+    <button class="primary">{{ "Open the recruiter page" if is_sample else "Create a share link" }}</button>
+  </form>
+  <p class="note">{% if is_sample %}This is the page a recruiter would see.{% else %}This saves the report. Anyone you send the link to can open it.{% endif %} It can take up to a minute.</p>
+</div>
 
 {% for repo in repos %}
-<section class="card work" hx-get="{{ repo.url }}" hx-trigger="load, retry">
+<section class="work" hx-get="{{ repo.url }}" hx-trigger="load, retry">
   <h2>{{ repo.name }}</h2>
-  <p class="loading" role="status">Reading from GitHub. A busy repository can take up to 30 seconds.</p>
-  <noscript><p class="message error">Turn on JavaScript to see this repository.</p></noscript>
+  <div class="loading">
+    <p role="status">Reading from GitHub. A busy repository can take up to 30 seconds.</p>
+    <div class="result" aria-hidden="true">
+      <span class="shape big"></span>
+      <div><span class="shape short"></span><span class="shape"></span><span class="shape"></span></div>
+    </div>
+    <div class="part">
+      <h3>Authenticity checks</h3>
+      <div><p class="note">Checking for copied files, forks, code dumps and commit share.</p><span class="shape"></span><span class="shape"></span><span class="shape"></span><span class="shape"></span></div>
+    </div>
+    <div class="part">
+      <h3>Score breakdown</h3>
+      <div><p class="note">Counting own files, work over time and quality.</p><span class="shape"></span><span class="shape"></span><span class="shape"></span></div>
+    </div>
+  </div>
+  <noscript><p class="message error">Turn on JavaScript to see this report.</p></noscript>
 </section>
 {% endfor %}
 

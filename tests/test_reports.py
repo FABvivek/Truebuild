@@ -36,7 +36,7 @@ def make_data(stars=0, name="test-user/demo", message="Add <b>notes</b>"):
     return {
         "details": {
             "full_name": name, "url": f"https://github.com/{name}", "stars": stars, "is_fork": False,
-            "parent": None, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-12-31T00:00:00Z",
+            "parent": None, "description": None, "language": "Python", "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-12-31T00:00:00Z",
             "pushed_at": "2026-12-20T00:00:00Z",
         },
         "files": [{"path": path, "sha": path, "size": 10} for path in paths],
@@ -47,6 +47,7 @@ def make_data(stars=0, name="test-user/demo", message="Add <b>notes</b>"):
             "lines_added": 36, "is_merge": False, "by_candidate": True, "files": files,
         }],
         "total_commits": 1,
+        "is_empty": False,
         "warnings": [],
     }
 
@@ -110,7 +111,8 @@ def test_every_skill_and_flag_links_to_github(github):
     }
     assert skill["days"][0]["commits"] == [{"url": f"{URL}/commit/abc123", "message": "Add <b>notes</b>"}]
     assert skill["quality_found"] == [
-        {"name": "tests", "path": "tests/test_notes.py", "url": f"{URL}/blob/abc123/tests/test_notes.py"}
+        {"name": "tests", "path": "tests/test_notes.py", "url": f"{URL}/blob/abc123/tests/test_notes.py",
+         "points": 10}
     ]
     assert len(repo["flags"]) == 4
     assert all(flag["evidence_url"].startswith("https://github.com/") for flag in repo["flags"])
@@ -145,11 +147,10 @@ def test_says_how_many_repos_were_chosen(client, github, session, saved):
     assert "The others were not checked" not in page
 
 
-def test_page_keeps_the_college_line_stars_line_and_limits(client, github, session, saved):
+def test_page_keeps_the_college_and_stars_lines(client, github, session, saved):
     page = open_report(client)
     assert "College not shown: judge the work" in page
     assert "Stars show popularity, not skill." in page
-    assert "What this report cannot tell you" in page
 
 
 # Stars
@@ -157,10 +158,11 @@ def test_page_keeps_the_college_line_stars_line_and_limits(client, github, sessi
 
 def test_star_count_is_hidden_when_zero(client, github, session, saved):
     page = open_report(client)
-    assert "Last updated 2026-12-20" in page
+    assert "<dt>Last push</dt><dd>2026-12-20</dd>" in page
+    assert "<dt>Stars</dt>" not in page
     assert not re.search(r"\d stars?<", page)
     github["data"] = make_data(stars=1)
-    assert "<span>1 star</span>" in open_report(client)
+    assert "<dt>Stars</dt><dd>1</dd>" in open_report(client)
 
 
 def test_zero_stars_are_shown_next_to_the_earlier_repo(client, github, session, saved):
@@ -177,6 +179,29 @@ def test_stars_never_change_the_result(github, copied):
     few, many = (reports.build_repo(make_data(stars=stars)) for stars in (0, 90_000))
     assert few.pop("stars") != many.pop("stars")
     assert few == many
+
+
+# The one-sentence reason
+
+
+@pytest.mark.parametrize(
+    "status, levels, sentence",
+    [
+        ("Strong evidence", ["green"], "Scored 75 out of 100."),
+        ("Strong evidence", ["amber"], "Scored 75 out of 100, but the check0 check raised a flag."),
+        ("Strong evidence", ["not_completed"], "Scored 75 out of 100, but the check0 check could not be completed."),
+        ("Flagged: copied or suspicious work", ["red", "amber"], "Reason 0, and the check1 check also raised a flag."),
+        ("Flagged: copied or suspicious work", ["red"] * 3, "Reason 0, and the check1 and check2 checks also raised flags."),
+        ("Flagged: copied or suspicious work", ["red"], "Reason 0."),
+    ],
+)
+def test_summary_is_one_sentence_that_hides_nothing(status, levels, sentence):
+    flags = [
+        {"check": f"Check{n}", "level": level, "reason": f"Reason {n}. More detail."}
+        for n, level in enumerate(levels)
+    ]
+    result = {"status": status, "reason": "Scored 75 out of 100. Not found: CI."}
+    assert reports.summarize_result(result, flags) == sentence
 
 
 # Making and opening reports
@@ -221,7 +246,7 @@ def test_compare_page_uses_both_sample_reports(client, github, saved):
     assert len(saved) == 2
     for share_id, row in saved.items():
         assert f'href="/p/{share_id}"' in page.text
-        assert f"<h2>{row['profile']['candidate']}</h2>" in page.text
+        assert f">{row['profile']['candidate']}</h2>" in page.text
 
 
 def test_preview_pages_do_not_exist(client):
@@ -254,9 +279,19 @@ def test_wrong_and_expired_links_are_explained(client, database, github, session
         assert "may have expired" in response.text
 
 
+def test_report_in_an_old_format_is_explained(client, database, github):
+    share_id, _ = reports.get_sample_report("aman")
+    with connect() as conn:
+        conn.execute("UPDATE recruiter_profiles SET profile = profile - 'version' WHERE share_id = %s", [share_id])
+    response = client.get(f"/p/{share_id}")
+    assert response.status_code == 410
+    assert "Please ask for a new link" in response.text
+    assert reports.get_sample_report("aman")[0] != share_id
+
+
 def test_sample_report_is_reused_for_an_hour(database, github):
-    first, report = reports.get_sample_report("aman")
-    assert reports.get_sample_report("aman") == (first, report)
+    first, _ = reports.get_sample_report("aman")
+    assert reports.get_sample_report("aman")[0] == first
     assert reports.get_sample_report("neha")[0] != first
     with connect() as conn:
         conn.execute("UPDATE recruiter_profiles SET created_at = now() - interval '61 minutes' WHERE share_id = %s", [first])

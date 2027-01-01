@@ -2,11 +2,18 @@
 
 {% block main_class %}wrap home{% endblock %}
 
+{% macro sample(id, name, what) %}
+<li><a href="/samples/{{ id }}">
+  <strong>{{ name }}</strong>
+  <span class="what">{{ what }}</span>
+  <svg class="icon arrow" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 10h14M11.5 4.5L17 10l-5.5 5.5"/></svg>
+</a></li>
+{% endmacro %}
+
 {% block content %}
 <section>
   <h1>See the real work behind a GitHub profile</h1>
-  <p class="pitch">Turn a candidate's real GitHub work into a skill profile a recruiter can check in under 2 minutes.</p>
-
+  <p class="pitch">TrueBuild helps recruiters check what a candidate has really built, in under 2 minutes.</p>
   <div class="actions">
     {% if has_session %}
     <a class="button primary" href="/repos">Continue to your repositories</a>
@@ -16,22 +23,23 @@
     {% endif %}
   </div>
   <p class="note">We ask GitHub for no extra permissions and only read your public data.</p>
-
-  <h2>Or look at a sample</h2>
-  <div class="samples">
-    <a class="button" href="/samples/aman">Try sample: Aman</a>
-    <a class="button" href="/samples/neha">Try sample: Neha</a>
-  </div>
-  <p><a href="/compare">Compare Aman and Neha</a></p>
-  <p class="note">Aman and Neha are made-up candidates, not real people.</p>
 </section>
 
-<section class="card">
+<section>
+  <h2>Try a sample</h2>
+  <ul class="samples">
+    {{ sample("aman", "Aman", "Tests whether we notice files that already exist in an older repository.") }}
+    {{ sample("neha", "Neha", "Tests how we score a small project built over several commits.") }}
+  </ul>
+  <p class="note">Aman and Neha are made-up candidates, not real people. <a href="/compare">Compare them side by side</a></p>
+</section>
+
+<section>
   <h2>How it works</h2>
   <ol class="steps">
-    <li><strong>Sign in with GitHub</strong><br>This shows the account is yours.</li>
-    <li><strong>Pick 1 or 2 repositories</strong><br>Choose the work you want a recruiter to see.</li>
-    <li><strong>Share your skill profile</strong><br>Each point will link to the code behind it.</li>
+    <li><strong>Sign in with GitHub</strong><p class="note">This shows the account is yours.</p></li>
+    <li><strong>Pick 1 or 2 repositories</strong><p class="note">Choose the work you want a recruiter to see.</p></li>
+    <li><strong>Share your report</strong><p class="note">Each skill and check links to the evidence on GitHub.</p></li>
   </ol>
 </section>
 {% endblock %}

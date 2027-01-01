@@ -1,9 +1,11 @@
 """The page that shows what we read from GitHub. Needs no database."""
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
-from app import github_client, sessions
+from app import github_client, reports, sessions
 from app.errors import AppError
 from app.main import app
 from app.repo_summary import summarize
@@ -25,6 +27,11 @@ def make_commit(login, lines=10, is_merge=False, files=(), message="Add <b>login
     }
 
 
+def make_file(path, lines=12):
+    patch = "@@ -0,0 +1 @@\n" + "\n".join(f"+{path[0]}{n} = {n}" for n in range(lines))
+    return {"path": path, "sha": path, "status": "added", "lines_added": lines, "patch": patch}
+
+
 def make_data(commits, **changes):
     data = {
         "details": {
@@ -33,12 +40,14 @@ def make_data(commits, **changes):
             "description": None,
             "language": "Python",
             "stars": 7,
+            "created_at": "2026-01-01T00:00:00Z",
             "pushed_at": "2027-01-01T00:00:00Z",
             "is_fork": False,
             "parent": None,
         },
         "is_empty": False,
         "files": [{"path": "app/main.py", "sha": "1", "size": 1}, {"path": "LICENSE", "sha": "2", "size": 1}],
+        "readme": None,
         "commits": commits,
         "total_commits": len(commits),
         "warnings": [],
@@ -92,7 +101,7 @@ def test_page_opens_without_waiting_for_github(client, session, monkeypatch):
 
 
 def test_card_shows_facts_but_no_emails_or_raw_html(client, session, monkeypatch):
-    files = [{"path": "app/main.py", "lines_added": 10}]
+    files = [make_file("app/main.py")]
     card = show(client, monkeypatch, make_data([make_commit("test-user", 1234, files=files)]))
     for text in ["test-user/demo", "1,234", "app/main.py", "1 changed file", "2027-01-01"]:
         assert text in card
@@ -123,6 +132,45 @@ def test_github_error_is_shown_in_the_card(client, session, monkeypatch):
     assert response.status_code == 200  # HTMX only shows successful answers
     assert "request limit was reached" in response.text
     assert "Try again" in response.text
+
+
+SECTIONS = [
+    "out of 100 for Python", "Authenticity checks", "Score breakdown", "<h3>Skills</h3>",
+    "Repo facts",
+]
+
+
+def test_report_has_every_section_in_order(client, session, monkeypatch):
+    card = show(client, monkeypatch, make_data([make_commit("test-user", files=[make_file("app/main.py")])]))
+    places = [card.index(text) for text in SECTIONS]
+    assert places == sorted(places)
+    for text in ["10 / 50", "5 / 25", "0 / 25", "Tests: 0 points, not found"]:
+        assert text in card
+    assert "/blob/abc/app/main.py" in card
+    assert '<details class="repo-facts">' in card  # Closed until someone opens it
+    assert "Stars show popularity, not skill" in card
+
+
+def test_all_checks_are_shown_with_the_worst_first(client, session, monkeypatch):
+    levels = {"Copied files": "green", "Fork": "not_completed", "Code dump": "amber", "Commit share": "red"}
+    flags = [
+        {"check": check, "level": level, "reason": f"About {check}.", "evidence_url": "https://github.com/x/y"}
+        for check, level in levels.items()
+    ]
+    monkeypatch.setattr(reports, "run_checks", lambda data, copied: list(flags))
+    card = show(client, monkeypatch, make_data([make_commit("test-user")]))
+    found = re.findall(r'class="level level-(\w+)"', card)
+    assert found == ["red", "amber", "not_completed", "green"]
+    assert card.count("No concern found") == 1  # "Not completed" is not shown as a pass
+    assert card.count(">See the evidence</a>") == 4
+
+
+@pytest.mark.parametrize("picked, total, text", [(1, 12, "1 of 12 public repos checked"), (2, 12, "2 of 12 public repos checked"), (1, 1, "1 of 1 public repo checked")])
+def test_says_how_many_repos_are_checked(client, session, picked, total, text):
+    session.update(selected_repos=["test-user/demo", "test-user/other"][:picked], public_repo_count=total)
+    page = client.get("/work").text
+    assert text in page
+    assert page.count("hx-get=") == picked  # One report each, never averaged
 
 
 @pytest.mark.parametrize("number", [0, 2])

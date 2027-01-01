@@ -3,14 +3,16 @@
 {% block title %}Something went wrong - TrueBuild{% endblock %}
 
 {% block content %}
-<h1>Something went wrong</h1>
-<p class="message error" role="alert">{{ message }}</p>
-{% if can_retry %}<p><a href="/verify">Go back to your key and try again</a></p>{% endif %}
-{% if offer_sign_in %}
+<h1>That did not work</h1>
+<p class="pitch" role="alert">{{ message }}</p>
 <div class="actions">
+  {% if can_retry %}
+  <a class="button primary" href="/verify">Go back to your key and try again</a>
+  {% elif offer_sign_in %}
   <a class="button primary" href="/auth/login">Sign in with GitHub</a>
-  <a class="button" href="/verify/start">Use a key in your GitHub bio instead</a>
+  {% else %}
+  <a class="button primary" href="/">Back to the home page</a>
+  {% endif %}
 </div>
-{% endif %}
-<p><a href="/">Back to the home page</a></p>
+{% if offer_sign_in %}<p class="note">{% if can_retry %}Or <a href="/auth/login">sign in with GitHub</a>, or start again with <a href="/verify/start">a new key</a>.{% else %}Still not working? <a href="/verify/start">Use a key in your GitHub bio instead</a>.{% endif %}</p>{% endif %}
 {% endblock %}

@@ -4,13 +4,13 @@
 
 {% block content %}
 <h1>Use a key in your GitHub bio</h1>
-<p>A backup for when "Sign in with GitHub" is not working. You will add a short key to your GitHub bio to show the account is yours.</p>
+<p>A backup for when "Sign in with GitHub" is not working. You add a short key to your GitHub bio to show the account is yours.</p>
 
-<form method="post" action="/verify/start" class="card">
-  <label for="profile-link">Your GitHub profile link</label>
-  <input id="profile-link" name="profile_link" required placeholder="https://github.com/your-name" inputmode="url" autocapitalize="none" spellcheck="false">
-  <button class="primary">Get my key</button>
+<form method="post" action="/verify/start">
+  <label class="field" for="profile-link">Your GitHub profile link</label>
+  <input class="input" id="profile-link" name="profile_link" required placeholder="https://github.com/your-name" inputmode="url" autocapitalize="none" spellcheck="false">
+  <div class="actions"><button class="primary">Get my key</button></div>
 </form>
 
-<p><a href="/">Back to the home page</a></p>
+<p class="note">You get 15 minutes and 10 tries. <a href="/auth/login">Sign in with GitHub instead</a></p>
 {% endblock %}

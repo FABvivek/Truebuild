@@ -8,16 +8,30 @@ from urllib.parse import quote
 
 from psycopg.types.json import Jsonb
 
-from app import github_client
+from app import github_client, scoring
 from app.authenticity import check_copied_files, run_checks
 from app.db import connect
 from app.errors import AppError
+from app.repo_summary import summarize
 from app.samples import SAMPLES
-from app.scoring import score_repo
 
+REPORT_VERSION = 2  # Raise this when the saved report changes shape
 REPORT_DAYS = 30
 SAMPLE_REUSE_MINUTES = 60  # Visitors share one sample report for this long
 MATCHES_SHOWN = 10
+
+# Flags first, then checks we could not finish, so neither is missed.
+LEVEL_ORDER = ["red", "amber", "not_completed", "too_small", "green"]
+
+# Shown next to the score, and taken from scoring.py so the two always agree.
+RULES = {
+    "points_per_file": scoring.POINTS_PER_FILE,
+    "max_file_points": scoring.MAX_FILE_POINTS,
+    "points_per_day": scoring.POINTS_PER_DAY,
+    "max_day_points": scoring.MAX_DAY_POINTS,
+    "max_quality_points": sum(scoring.QUALITY_POINTS.values()),
+    "min_lines": scoring.MIN_LINES,
+}
 
 
 # Building
@@ -63,14 +77,15 @@ def build_repo(data):
     def link(path):
         return file_url(url, version, path)
 
-    result = score_repo(data, copied, flags)
+    result = scoring.score_repo(data, copied, flags)
     for skill in result["skills"]:
         skill["own_files"] = [file | {"url": link(file["path"])} for file in skill["own_files"]]
         skill["quality_found"] = [
-            {"name": name, "path": path, "url": link(path)}
+            {"name": name, "path": path, "url": link(path), "points": scoring.QUALITY_POINTS[name]}
             for name, path in skill["quality_found"].items()
         ]
 
+    flags.sort(key=lambda flag: LEVEL_ORDER.index(flag["level"]))
     source = copied["source"]
     return result | {
         "name": details["full_name"],
@@ -79,7 +94,10 @@ def build_repo(data):
         # Shown on the page only. score_repo ran above and does not use them.
         "stars": details["stars"],
         "updated": (details["pushed_at"] or "")[:10],
+        "summary": summarize_result(result, flags),
         "flags": flags,
+        "rules": RULES,
+        "facts": summarize(data),
         "source": source,
         "match_count": len(copied["matches"]),
         "matches": [
@@ -95,6 +113,34 @@ def build_repo(data):
     }
 
 
+def summarize_result(result, flags):
+    """Say the main reason for the status in one sentence. flags must have the worst first."""
+    raised = [flag for flag in flags if flag["level"] in ("red", "amber")]
+    unfinished = [flag for flag in flags if flag["level"] == "not_completed"]
+    if result["status"] == "Flagged: copied or suspicious work":
+        sentence = _first_sentence(raised[0]["reason"])
+        others = raised[1:]
+        ending = f", and {_name_checks(others)} also raised {'a flag' if len(others) == 1 else 'flags'}"
+    else:
+        sentence = _first_sentence(result["reason"])
+        others = raised
+        ending = f", but {_name_checks(others)} raised a flag"
+    if others:
+        sentence += ending
+    if unfinished:
+        sentence += f", but {_name_checks(unfinished)} could not be completed"
+    return sentence + "."
+
+
+def _first_sentence(text):
+    return text.split(". ")[0].rstrip(".")
+
+
+def _name_checks(flags):
+    names = " and ".join(flag["check"].lower() for flag in flags)
+    return f"the {names} {'check' if len(flags) == 1 else 'checks'}"
+
+
 def file_url(repo_url, version, path):
     return f"{repo_url}/blob/{version}/{quote(path)}"
 
@@ -103,6 +149,7 @@ def file_url(repo_url, version, path):
 
 
 def save_report(owner, report):
+    report = report | {"version": REPORT_VERSION}
     share_id = secrets.token_urlsafe(16)  # 128 random bits, so it cannot be guessed
     with connect() as conn:
         conn.execute("DELETE FROM recruiter_profiles WHERE expires_at <= now()")
@@ -124,6 +171,8 @@ def get_report(share_id):
         ).fetchone()
     if row is None:
         raise AppError("We could not find this report. The link may be wrong or may have expired.", 404)
+    if row["profile"].get("version") != REPORT_VERSION:
+        raise AppError("This report was made by an older version of TrueBuild. Please ask for a new link.", 410)
     return row
 
 
@@ -131,7 +180,8 @@ def find_recent_report(owner):
     with connect() as conn:
         return conn.execute(
             "SELECT share_id, profile FROM recruiter_profiles WHERE github_login = %s"
+            " AND profile->>'version' = %s"
             " AND expires_at > now() AND created_at > now() - make_interval(mins => %s)"
             " ORDER BY created_at DESC LIMIT 1",
-            [owner, SAMPLE_REUSE_MINUTES],
+            [owner, str(REPORT_VERSION), SAMPLE_REUSE_MINUTES],
         ).fetchone()

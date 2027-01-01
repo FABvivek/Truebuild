@@ -14,7 +14,6 @@ from app.config import settings
 from app.db import database_status
 from app.errors import AppError
 from app.pages import templates
-from app.repo_summary import summarize
 from app.samples import SAMPLES
 
 APP_DIR = Path(__file__).parent
@@ -100,13 +99,20 @@ def show_work(request: Request):
         {"name": name, "url": f"/work/{number}"}
         for number, name in enumerate(session["selected_repos"], start=1)
     ]
-    context = {"candidate": session["github_login"], "repos": repos, "is_sample": False, "report_url": "/report"}
+    context = {
+        "candidate": session["github_login"],
+        "repos": repos,
+        "is_sample": False,
+        "report_url": "/report",
+        # The count comes from sign-in, so it can be older than the list they picked from.
+        "public_repo_count": max(session["public_repo_count"], len(repos)),
+    }
     return templates.TemplateResponse(request, "work.html", context)
 
 
 @app.get("/work/{number}")
 def show_repo_work(request: Request, number: int):
-    """Return the card for the visitor's 1st or 2nd pick, never for any other repo."""
+    """Return the report for the visitor's 1st or 2nd pick, never for any other repo."""
     session = sessions.get_session(request)
     if session is None:
         return Response(headers={"HX-Redirect": "/"})  # Tells HTMX to open the home page
@@ -193,10 +199,10 @@ def _find_sample(sample_id):
 
 
 def _repo_card(request, name, candidate, read_data):
-    """Real users and samples both end here, so they get the same facts and page."""
+    """Real users and samples both end here, so they get the same checks and report."""
     context = {"name": name, "candidate": candidate}
     try:
-        context["summary"] = summarize(read_data())
+        context["repo"] = reports.build_repo(read_data())
     except AppError as error:
         context["error"] = error.message  # Shown inside the card, with "Try again"
     return templates.TemplateResponse(request, "work_repo.html", context)

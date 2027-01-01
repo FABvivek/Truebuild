@@ -20,14 +20,20 @@
 {% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
 
 {% if saved and not error %}
-<p class="message" role="status">Saved: {{ saved | join(", ") }}. <a href="/work">See what we read</a></p>
+<p class="message" role="status">Saved: {{ saved | join(", ") }}. <a href="/work">Open your report</a></p>
 {% endif %}
 
 {% if repos %}
+{# Hidden until repos.js runs, because searching needs JavaScript #}
+<div class="search" id="search-box" hidden>
+  <label class="field" for="search">Search by name</label>
+  <input class="input" id="search" type="search" autocomplete="off" autocapitalize="none" spellcheck="false">
+</div>
+
 <form method="post" action="/repos" id="repo-form">
   <ul class="repos">
     {% for repo in repos %}
-    <li>
+    <li data-name="{{ repo.name | lower }}">
       <label>
         <input type="checkbox" name="picked" value="{{ repo.full_name }}" {% if repo.full_name in checked %}checked{% endif %}>
         <span>
@@ -40,14 +46,15 @@
     </li>
     {% endfor %}
   </ul>
+  <p class="message" id="no-match" role="status" hidden>No repository has that name.</p>
   {% if list_is_full %}<p class="note">Showing your 100 most recently updated repositories.</p>{% endif %}
   <div class="save-bar">
-    <span id="pick-count" role="status"></span>
+    <span id="pick-count" role="status">Pick 1 or 2</span>
     <button class="primary">Save and continue</button>
   </div>
 </form>
 <script src="{{ static_url('repos.js') }}" defer></script>
 {% else %}
-<p class="message">You have no public repositories yet, so there is nothing to analyse.</p>
+<p class="message">You have no public repositories yet, so there is nothing to check.</p>
 {% endif %}
 {% endblock %}

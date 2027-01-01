@@ -7,20 +7,25 @@
 
 {% block content %}
 <h1>Two sample candidates, side by side</h1>
-<p class="message"><strong>Sample profiles, ownership not verified.</strong> The candidates are made up. The results are real, and come from the same checks as every other report.</p>
+<p><strong>Sample profiles, ownership not verified.</strong> The candidates are made up. The results are real, and come from the same checks as every other report.</p>
 
 <div class="columns">
 {% for share_id, report in samples %}
 {% for repo in report.repos %}
-<section class="card work">
-  <h2>{{ report.candidate }}</h2>
+<section class="work">
+  <h2 class="candidate">{{ report.candidate }}</h2>
   <p class="facts"><span>{{ parts.link(repo.url, repo.name) }}</span> {{ parts.popularity(repo.stars, repo.updated) }}</p>
-  <p class="result">{{ parts.status(repo) }} <span>{{ repo.score }} out of 100{% if repo.main_skill %} for {{ repo.main_skill }}{% endif %}</span></p>
-  <p>{{ repo.reason }}</p>
-  <p><strong>{{ repo.activity }}</strong></p>
+  <div class="result">
+    <p class="score"><strong>{{ repo.score }}</strong> out of 100{% if repo.main_skill %} for {{ repo.main_skill }}{% endif %}</p>
+    <div class="words">
+      <p>{{ parts.status(repo) }}</p>
+      <p class="reason">{{ repo.summary }}</p>
+      <p class="label">{{ repo.activity }}</p>
+    </div>
+  </div>
   {% if repo.source and repo.match_count %}{{ parts.earlier_repo(repo) }}{% endif %}
-  <ul class="commits">
-    {% for flag in repo.flags %}<li>{{ flag.check }} {{ parts.level(flag) }} {{ parts.link(flag.evidence_url, "See the evidence") }}</li>{% endfor %}
+  <ul class="checks">
+    {% for flag in repo.flags %}<li><p class="check-name"><strong>{{ flag.check }}</strong> {{ parts.level(flag) }}</p>{{ parts.link(flag.evidence_url, "See the evidence", "See the evidence: " ~ report.candidate ~ ", " ~ flag.check) }}</li>{% endfor %}
   </ul>
   <p><a class="button" href="/p/{{ share_id }}">Open {{ report.candidate }}'s full report</a></p>
 </section>
@@ -29,5 +34,4 @@
 </div>
 
 <p class="note">College not shown: judge the work. Stars show popularity, not skill.</p>
-{{ parts.limits() }}
 {% endblock %}

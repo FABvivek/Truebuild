@@ -132,7 +132,7 @@ def test_github_error_is_shown_on_a_sample(client, monkeypatch):
 
 
 def test_signed_in_page_has_no_sample_label(client, monkeypatch):
-    session = {"github_login": "test-user", "selected_repos": ["test-user/demo"]}
+    session = {"github_login": "test-user", "selected_repos": ["test-user/demo"], "public_repo_count": 3}
     monkeypatch.setattr("app.sessions.get_session", lambda request: session)
     page = client.get("/work").text
     assert NOT_VERIFIED not in page

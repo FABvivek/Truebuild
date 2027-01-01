@@ -1,0 +1,144 @@
+{# The report for one repo. Needs "repo" from reports.build_repo, and "candidate". #}
+{% import "report_parts.html" as parts %}
+{% set facts = repo.facts %}
+
+<h2>{{ parts.link(repo.url, repo.name) }}{% if repo.is_fork %} <span class="tag">Fork</span>{% endif %}</h2>
+
+{% if facts.is_empty %}
+<p class="message">This repository is empty, so there is nothing to check yet.</p>
+{% else %}
+
+{# 1. Result #}
+<div class="result">
+  <p class="score"><strong>{{ repo.score }}</strong> out of 100{% if repo.main_skill %} for {{ repo.main_skill }}{% endif %}</p>
+  <div class="words">
+    <p class="candidate">{{ candidate }}</p>
+    <p>{{ parts.status(repo) }}</p>
+    <p class="reason">{{ repo.summary }}</p>
+    <p class="label">{{ repo.activity }}</p>
+  </div>
+</div>
+{% if not facts.own_commits %}
+<p class="message">We found no commits linked to {{ candidate }} here. This can happen when commits were made with an email that is not added to their GitHub account.</p>
+{% endif %}
+
+{# 2. Authenticity #}
+<section class="part">
+<h3>Authenticity checks</h3>
+<div>
+<ul class="checks">
+  {% for flag in repo.flags %}
+  <li>
+    <p class="check-name"><strong>{{ flag.check }}</strong> {{ parts.level(flag) }}</p>
+    <p>{{ flag.reason }} {{ parts.link(flag.evidence_url, "See the evidence", "See the evidence: " ~ flag.check) }}</p>
+    {% if flag.check == "Copied files" and repo.source and repo.match_count %}
+    {{ parts.earlier_repo(repo) }}
+    <details>
+      <summary>Show {{ "the first " if repo.match_count > repo.matches | length }}{{ parts.count(repo.matches | length, "identical file") }}{% if repo.match_count > repo.matches | length %} of {{ repo.match_count }}{% endif %}</summary>
+      <ul>
+        {% for match in repo.matches %}<li>{{ parts.link(match.url, match.path) }} is the same as {{ parts.link(match.source_url, "the earlier " ~ match.source_path) }}</li>{% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+</div>
+</section>
+
+{# 3. Score breakdown, for the main skill #}
+<section class="part">
+<h3>Score breakdown{% if repo.main_skill %} for {{ repo.main_skill }}{% endif %}</h3>
+<div>
+{% if repo.skills %}
+{% set best = repo.skills[0] %}
+{% set rules = repo.rules %}
+{% call parts.score_part("Own files", best.file_points, rules.max_file_points) %}
+<p>{{ rules.points_per_file }} points for each file where the candidate wrote at least {{ rules.min_lines }} meaningful lines. {{ parts.count(best.own_files | length, "file") }} counted.</p>
+{{ parts.files(best.own_files) }}
+{% endcall %}
+{% call parts.score_part("Work over time", best.day_points, rules.max_day_points) %}
+<p>{{ rules.points_per_day }} points for each day with at least {{ rules.min_lines }} meaningful lines. {{ parts.count(best.days | length, "day") }} counted.</p>
+<ul>
+  {% for day in best.days %}<li>{{ day.date }}, {{ parts.count(day.lines, "meaningful line") }}
+    <ul>{% for commit in day.commits %}<li>{{ parts.commit_link(commit) }}</li>{% endfor %}</ul></li>{% endfor %}
+</ul>
+{% endcall %}
+{% call parts.score_part("Quality", best.quality_points, rules.max_quality_points) %}
+<p>Only files that the candidate changed can earn these points.</p>
+<ul>
+  {% for item in best.quality_found %}<li>{{ item.name[0] | upper }}{{ item.name[1:] }}: {{ item.points }} points, {{ parts.link(item.url, item.path) }}</li>{% endfor %}
+  {% for name in best.quality_missing %}<li>{{ name[0] | upper }}{{ name[1:] }}: 0 points, not found</li>{% endfor %}
+</ul>
+{% endcall %}
+{% else %}
+<p>There is no Python or JavaScript code to score.</p>
+{% endif %}
+{% for note in repo.warnings + repo.notes %}<p class="message">{{ note }}</p>{% endfor %}
+</div>
+</section>
+
+{# 4. Skills #}
+<section class="part">
+<h3>Skills</h3>
+<div>
+<ul class="skills">
+  {% for skill in repo.skills %}
+  <li>
+    <h4>{{ skill.skill }}: {{ skill.score }} out of 100</h4>
+    {% if skill.own_files %}
+    <p class="note">Own files {{ skill.file_points }}, work over time {{ skill.day_points }}, quality {{ skill.quality_points }}</p>
+    {{ parts.files(skill.own_files[:3]) }}
+    {% if skill.days %}<p>Latest proof: {{ parts.commit_link(skill.days[-1].commits[0]) }}</p>{% endif %}
+    {% else %}
+    <p>No file here has enough of the candidate's own {{ skill.skill }} code. {{ parts.link(repo.url, "See the repo") }}</p>
+    {% endif %}
+  </li>
+  {% else %}
+  <li>We found no Python or JavaScript code. {{ parts.link(repo.url, "See the repo") }}</li>
+  {% endfor %}
+</ul>
+</div>
+</section>
+
+{# 5. Repo facts #}
+<details class="repo-facts">
+  <summary>Repo facts</summary>
+  {% if facts.description %}<p>{{ facts.description }}</p>{% endif %}
+  {% if facts.parent %}<p>Forked from {{ parts.link(facts.parent.url, facts.parent.full_name) }}. Forking is a normal way to contribute to a project.</p>{% endif %}
+  <dl class="stats">
+    {% if repo.stars %}<div><dt>Stars</dt><dd>{{ "{:,}".format(repo.stars) }}</dd></div>{% endif %}
+    <div><dt>Last push</dt><dd>{{ repo.updated or "Never" }}</dd></div>
+    <div><dt>Main language</dt><dd>{{ facts.language or "None" }}</dd></div>
+    <div><dt>Commits by {{ candidate }}</dt><dd>{{ facts.own_commits }} <small>of {{ facts.commits_read }} read</small></dd></div>
+    <div><dt>Lines they added</dt><dd>{{ "{:,}".format(facts.own_lines_added) }}</dd></div>
+    <div><dt>Files in the project</dt><dd>{{ "{:,}".format(facts.file_count) }}</dd></div>
+  </dl>
+  <p class="note">Stars show popularity, not skill. They are not part of the score.</p>
+  <p class="note">Commits by other people: {{ facts.other_commits }}. Not linked to any GitHub account: {{ facts.unlinked_commits }}.
+    Most common files: {% for type, number in facts.file_types %}{{ type }} ({{ number }}){% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% if facts.recent_commits %}
+  <h4>Newest commits by {{ candidate }}</h4>
+  <ul class="commits">
+    {% for commit in facts.recent_commits %}
+    <li>
+      {{ parts.commit_link(commit) }}
+      <span class="facts"><span>{{ commit.date }}</span> <span>{{ parts.count(commit.lines_added, "line") }} added</span></span>
+      {% if commit.files is none %}
+      <span class="facts">Changed files were not read</span>
+      {% else %}
+      <details>
+        <summary>{{ parts.count(commit.file_count, "changed file") }}</summary>
+        <ul>{% for file in commit.files %}<li><code>{{ file.path }}</code> +{{ file.lines_added }}</li>{% endfor %}</ul>
+        {% if commit.file_count > commit.files | length %}<p class="note">And {{ commit.file_count - commit.files | length }} more on GitHub.</p>{% endif %}
+      </details>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if facts.own_work_count > facts.recent_commits | length %}
+  <p class="note">Showing {{ facts.recent_commits | length }} of {{ facts.own_work_count }}. Merge commits are left out.</p>
+  {% endif %}
+  {% endif %}
+</details>
+{% endif %}

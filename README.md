@@ -74,7 +74,7 @@ Both ways show that the visitor controls the GitHub account. They do not show wh
 
 `app/github_client.py` reads one public repository with the server's `GITHUB_TOKEN`: its details, stars, dates, fork parent, every file with its blob SHA, and the newest 200 commits. For up to 50 of the candidate's own commits, it also reads the changed files and patches. Results are saved in `github_cache` for 1 hour.
 
-After someone saves their picks, `/work` shows these facts. Each repository loads separately, because a busy one can take many seconds. Email addresses are never shown. To read a repository from the command line:
+After someone saves their picks, `/work` shows a report for each repository, with these facts at the end. Two repositories are never averaged. Each one loads separately, because a busy one can take many seconds. Email addresses are never shown. To read a repository from the command line:
 
 ```powershell
 .venv\Scripts\python -m app.github_client OWNER/REPO CANDIDATE
@@ -139,7 +139,9 @@ To try it: `.venv\Scripts\python -m app.scoring neha` (or `aman`, or `OWNER/REPO
 
 ## Skill report and share link
 
-On `/work`, **Create my skill report** runs the checks and the score on the chosen repositories. `app/reports.py` saves the result in `recruiter_profiles` under a random ID and opens it at `/p/SHARE-ID`. Recruiters need no account, and opening a report makes no calls to GitHub.
+`/work` and the sample pages show the report for each chosen repository: result, authenticity checks, score breakdown, skills and repo facts. `app/reports.py` builds it from the checks and the score.
+
+**Create a share link** saves the same report in `recruiter_profiles` under a random ID, and opens it at `/p/SHARE-ID`. Recruiters need no account, and opening a report makes no calls to GitHub.
 
 - **Evidence:** every skill and flag links to a file, commit or repository on GitHub. Links to the candidate's files point to the version we read.
 - **Choice of repositories:** the report says how many of their public repositories the candidate chose, and that the others were not checked.
@@ -191,7 +193,7 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 
 ## Stack
 
-FastAPI, Jinja2, httpx, and Postgres on Neon through psycopg. HTMX 2 loads the results page; its file is kept in `app/static/htmx.min.js` (0BSD licence).
+FastAPI, Jinja2, httpx, and Postgres on Neon through psycopg. HTMX 2 loads the results page; its file is kept in `app/static/htmx.min.js` (0BSD licence). The fonts Instrument Serif, DM Sans and JetBrains Mono are kept in `app/static/fonts` with their licences (SIL Open Font License), so pages load nothing from other sites.
 
 ## AI tools used
 
