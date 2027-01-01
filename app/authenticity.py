@@ -1,6 +1,11 @@
-"""Looks for older repos that contain the same files as the candidate's repo.
+"""Four checks on a repo: copied files, fork, code dump and commit share.
 
-Git gives every file a "blob SHA" based only on its contents, so two identical
+Each check returns a flag with a level, a plain reason and a link to the evidence.
+Levels are "red", "amber", "green", "not_completed" (we could not tell) and
+"too_small" (there is too little to judge). A flag is a reason to look closer,
+not proof of anything, so each reason also gives a likely innocent explanation.
+
+How the copied files check works: Git gives every file a "blob SHA" based only on its contents, so two identical
 files always have the same SHA, whatever they are called. Comparing SHAs finds
 exact copies without downloading any code. An edited copy has a different SHA,
 so this can miss copied work, and a match does not say why the files match.
@@ -23,6 +28,11 @@ RED_PERCENT = 50
 MAX_SOURCES = 5  # How many possible originals we compare
 MIN_FILES = 3  # With fewer files, one match would change the result too much
 
+FORK_FEW_COMMITS = 3  # Fewer than this counts as "almost no commits"
+DUMP_PERCENT = 80  # One commit must add more than this share of the lines
+DUMP_MIN_LINES = 200  # The repo must have more lines than this
+MIN_COMMIT_SHARE = 30
+
 LICENCE_NAMES = ("license", "licence", "copying", "notice", "unlicense")
 LOCK_NAMES = {"package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "bun.lockb", "go.sum"}
 GENERATED_FOLDERS = {"dist", "build", "out", "target", "coverage", "__pycache__", ".next", ".nuxt"}
@@ -37,13 +47,12 @@ LIBRARY_FILES = re.compile(r"(jquery|bootstrap|htmx|lodash|d3|vue|react)([.-][\w
 # Comparing files. These functions make no network calls.
 
 
-def is_comparable(file):
+def is_own_code(path):
     """Leave out files that are the same in many projects, or that nobody wrote by hand."""
-    path = PurePosixPath(file["path"].lower())
+    path = PurePosixPath(path.lower())
     folders = set(path.parts[:-1])
     return not (
-        file["size"] == 0
-        or path.name.startswith(LICENCE_NAMES)
+        path.name.startswith(LICENCE_NAMES)
         or path.name in LOCK_NAMES
         or path.name.endswith(".lock")
         or folders & GENERATED_FOLDERS
@@ -51,6 +60,10 @@ def is_comparable(file):
         or folders & LIBRARY_FOLDERS
         or LIBRARY_FILES.fullmatch(path.name)
     )
+
+
+def is_comparable(file):
+    return file["size"] > 0 and is_own_code(file["path"])
 
 
 def match_files(files, source_files):
@@ -181,6 +194,131 @@ def _read_files(sources):
         return list(pool.map(read, sources))
 
 
+# The flags. Only check_copied_files above uses the network.
+
+
+def run_checks(data):
+    """Return one flag for each of the four checks."""
+    return [
+        copied_files_flag(check_copied_files(data), data),
+        fork_flag(data),
+        code_dump_flag(data),
+        commit_share_flag(data),
+    ]
+
+
+def _flag(check, level, reason, evidence_url):
+    return {"check": check, "level": level, "reason": reason, "evidence_url": evidence_url}
+
+
+def _commits_read(data):
+    """Say which commits we looked at, because we only read the newest 200."""
+    read, total = len(data["commits"]), data["total_commits"]
+    return f"the newest {read} of {total} commits" if total > read else "all commits"
+
+
+def copied_files_flag(result, data):
+    repo_url, source = data["details"]["url"], result["source"]
+    url = source["url"] if source else repo_url
+    count = f"{len(result['matches'])} of {result['files_compared']} files ({result['percent']}%)"
+
+    if result["level"] == "too_small":
+        reason = f"Fewer than {MIN_FILES} files can be compared, so we did not judge this."
+    elif result["level"] == "not_completed":
+        reason = "This check could not be completed. " + " ".join(result["problems"])
+    elif source is None:
+        reason = f"We compared {len(result['repos_compared'])} older repositories and no files match."
+    else:
+        reason = f"{count} are identical to files in the older repository {source['full_name']}."
+        if source["is_fork_parent"]:
+            reason += " This repository is a fork of it, so matching files are expected."
+        elif result["level"] != "green":
+            reason += " This can also happen with a shared template, or work moved between accounts."
+    return _flag("Copied files", result["level"], reason, url)
+
+
+def fork_flag(data):
+    details = data["details"]
+    if not details["is_fork"]:
+        return _flag("Fork", "green", "GitHub does not list this as a fork.", details["url"])
+
+    parent = details["parent"]
+    origin = f"a fork of {parent['full_name']}" if parent else "a fork"
+    own = sum(commit["by_candidate"] and not commit["is_merge"] for commit in data["commits"])
+    commits = f"{own or 'no'} {'commit' if own == 1 else 'commits'}"
+    few = own < FORK_FEW_COMMITS
+    reason = (
+        f"This is {origin}, and the candidate made {'only ' if few and own else ''}{commits}"
+        f" in {_commits_read(data)}. Most of the code may be other people's work."
+        " Forking is a normal way to contribute to a project."
+    )
+    return _flag("Fork", "red" if few else "amber", reason, (parent or details)["url"])
+
+
+def _own_lines(commit):
+    """Count added lines, without lock files and other generated files when we can."""
+    files = commit["files"]
+    if files is None or len(files) >= github_client.MAX_FILES_PER_COMMIT:
+        return commit["lines_added"]  # We do not have the full list of files
+    return sum(file["lines_added"] for file in files if is_own_code(file["path"]))
+
+
+def code_dump_flag(data):
+    # Merge commits repeat lines from other commits, so they would be counted twice.
+    sizes = [(_own_lines(commit), commit) for commit in data["commits"] if not commit["is_merge"]]
+    total = sum(lines for lines, _ in sizes)
+    if total <= DUMP_MIN_LINES:
+        reason = f"Only {total} lines were added, which is too little to judge."
+        return _flag("Code dump", "too_small", reason, data["details"]["url"])
+
+    lines, biggest = max(sizes, key=lambda size: size[0])
+    percent = lines * 100 // total
+    if lines * 100 <= DUMP_PERCENT * total:
+        reason = (
+            f"The work is spread out. In {_commits_read(data)}, the biggest one"
+            f" added {percent}% of the lines."
+        )
+        return _flag("Code dump", "green", reason, biggest["url"])
+
+    author = "the candidate" if biggest["by_candidate"] else "someone else or an unknown account"
+    reason = (
+        f"One commit by {author} added {lines:,} of {total:,} lines ({percent}%), so there is"
+        " little history of how the code was built. This can also happen when finished work is"
+        " uploaded in one go."
+    )
+    return _flag("Code dump", "amber", reason, biggest["url"])
+
+
+def commit_share_flag(data):
+    url = data["details"]["url"] + "/commits"
+    commits = [commit for commit in data["commits"] if not commit["is_merge"]]
+    if not commits:
+        return _flag("Commit share", "too_small", "There are no commits to look at.", url)
+
+    total = len(commits)
+    own = sum(commit["by_candidate"] for commit in commits)
+    unknown = sum(
+        commit["author_login"] is None and not commit["by_candidate"] for commit in commits
+    )
+    reason = f"The candidate made {own} of {total} commits ({own * 100 // total}%)"
+    if total < data["total_commits"]:
+        reason += f", looking at {_commits_read(data)} without merges"
+    reason += "."
+    if unknown:
+        reason += f" Of the {total}, {unknown} are not linked to any GitHub account."
+
+    # Unlinked commits may or may not be theirs, so we try both before deciding.
+    if own * 100 >= MIN_COMMIT_SHARE * total:
+        level = "green"
+    elif (own + unknown) * 100 < MIN_COMMIT_SHARE * total:
+        level = "amber"
+        reason += " Most of the work was done by others, which is common in team projects."
+    else:
+        level = "not_completed"
+        reason += " Some of those could be theirs, so we cannot tell their real share."
+    return _flag("Commit share", level, reason, url)
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("Usage: python -m app.authenticity OWNER/REPO (or aman, or neha)")
@@ -190,13 +328,10 @@ if __name__ == "__main__":
             repo_data = github_client.get_sample_data(target)
         else:
             repo_data = github_client.get_repo_data(target, target.split("/")[0])
-        check = check_copied_files(repo_data)
+        flags = run_checks(repo_data)
     except AppError as error:
         raise SystemExit(error.message)
-    print(f"Level:           {check['level']}")
-    print(f"Matching files:  {len(check['matches'])} of {check['files_compared']} ({check['percent']}%)")
-    print(f"Possible source: {check['source']['full_name'] if check['source'] else 'none found'}")
-    print(f"Repos compared:  {', '.join(check['repos_compared']) or 'none'}")
-    print(f"Problems:        {check['problems'] or 'none'}")
-    for pair in check["matches"][:5]:
-        print(f"  {pair['path']}  =  {pair['source_path']}")
+    for flag in flags:
+        print(f"{flag['check']}: {flag['level'].upper()}")
+        print(f"  {flag['reason']}")
+        print(f"  {flag['evidence_url']}")

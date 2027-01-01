@@ -80,20 +80,33 @@ After someone saves their picks, `/work` shows these facts. Each repository load
 .venv\Scripts\python -m app.github_client OWNER/REPO CANDIDATE
 ```
 
-## Copied files check
+## Authenticity checks
 
-`app/authenticity.py` looks for older repositories that contain the same files. It is not shown on a page yet.
+`app/authenticity.py` runs four checks. Each returns a level, a plain reason and a link to the evidence. They are not shown on a page yet.
+
+| Check | Red | Amber |
+|---|---|---|
+| Copied files | 50% or more of files match an older repository | 20-49% match |
+| Fork | A fork where the candidate made fewer than 3 commits | A fork with 3 or more of their commits |
+| Code dump | - | One commit added over 80% of the lines, in a repository with over 200 |
+| Commit share | - | The candidate made under 30% of the commits |
+
+- **Code dump** leaves out merge commits. For the candidate's own commits, it also leaves out lock, generated and library files, so a big lock file alone is not flagged.
+- **Commit share** leaves out merge commits. If commits not linked to any GitHub account could change the result, it says "not completed" instead of guessing.
+- These two and the fork check only look at the newest 200 commits, and say so when there are more.
+
+A flag is a reason to look closer, not proof of anything.
+
+### How copied files are found
 
 1. It collects possible originals: the fork parent, and repositories found by a GitHub search for the same name. It keeps only repositories created earlier by someone else, and compares up to 5.
 2. It leaves out empty, licence, lock, generated and library files.
 3. It compares the rest by Git blob SHA, which is the same whenever two files have identical contents.
 4. It returns the percentage of matching files, each matching pair, and the repository with the most matches. If several match equally, it prefers the fork parent, then the oldest.
 
-| Result | Meaning |
+| Other results | Meaning |
 |---|---|
 | Green | Under 20% of files match |
-| Amber | 20-49% match |
-| Red | 50% or more match |
 | Not completed | Part of the check failed, so we cannot call it green |
 | Too small | Fewer than 3 files to compare |
 
