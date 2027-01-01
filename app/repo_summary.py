@@ -7,14 +7,13 @@ COMMITS_SHOWN = 10
 FILE_TYPES_SHOWN = 5
 
 
-def summarize(data, candidate_login):
-    login = candidate_login.lower()
+def summarize(data):
     own, others, unlinked = [], 0, 0
     for commit in data["commits"]:
-        if commit["author_login"] is None:
-            unlinked += 1
-        elif commit["author_login"].lower() == login:
+        if commit["by_candidate"]:
             own.append(commit)
+        elif commit["author_login"] is None:
+            unlinked += 1
         else:
             others += 1
 

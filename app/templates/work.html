@@ -1,21 +1,27 @@
 {% extends "base.html" %}
 
-{% block title %}Your GitHub work - TrueBuild{% endblock %}
+{% block title %}{{ candidate }}'s GitHub work - TrueBuild{% endblock %}
 
 {% block account %}
+{% if not is_sample %}
 <form method="post" action="/auth/logout" class="account">
-  <span>{{ github_login }}</span>
+  <span>{{ candidate }}</span>
   <button>Sign out</button>
 </form>
+{% endif %}
 {% endblock %}
 
 {% block content %}
 <h1>What we read from GitHub</h1>
-<p>These are plain facts about the work of <strong>{{ github_login }}</strong>, not a judgement. The skill profile is coming soon. <a href="/repos">Change repositories</a></p>
+{% if is_sample %}
+<p class="message"><strong>Sample profile, ownership not verified.</strong> {{ candidate }} is a made-up candidate. The data is read live from a demo repository.</p>
+{% endif %}
+<p>These are plain facts about the work of <strong>{{ candidate }}</strong>, not a judgement. The skill profile is coming soon.
+{% if is_sample %}<a href="/">Back to the home page</a>{% else %}<a href="/repos">Change repositories</a>{% endif %}</p>
 
-{% for name in repo_names %}
-<section class="card work" hx-get="/work/{{ loop.index }}" hx-trigger="load, retry">
-  <h2>{{ name }}</h2>
+{% for repo in repos %}
+<section class="card work" hx-get="{{ repo.url }}" hx-trigger="load, retry">
+  <h2>{{ repo.name }}</h2>
   <p class="loading" role="status">Reading from GitHub. A busy repository can take up to 30 seconds.</p>
   <noscript><p class="message error">Turn on JavaScript to see this repository.</p></noscript>
 </section>

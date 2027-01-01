@@ -20,6 +20,7 @@ def make_commit(login, lines=10, is_merge=False, files=(), message="Add <b>login
         "committed_at": "2027-01-01T10:00:00Z",
         "lines_added": lines,
         "is_merge": is_merge,
+        "by_candidate": (login or "").lower() == "test-user",
         "files": files if files is None else list(files),
     }
 
@@ -71,7 +72,7 @@ def test_summary_separates_whose_commits_they_are():
         make_commit("someone-else", 99),
         make_commit(None, 99),
     ]
-    summary = summarize(make_data(commits), "test-user")
+    summary = summarize(make_data(commits))
     assert summary["own_commits"] == 2
     assert summary["other_commits"] == 1
     assert summary["unlinked_commits"] == 1

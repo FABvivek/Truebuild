@@ -11,12 +11,11 @@ client = TestClient(app)
 UNREACHABLE = "postgresql://user:db-password@127.0.0.1:1/none"
 
 
-def test_home_page_shows_sign_in_and_marks_samples_as_coming_soon():
+def test_home_page_shows_sign_in_and_samples():
     response = client.get("/")
     assert response.status_code == 200
-    assert 'href="/auth/login"' in response.text
-    for label in ["Try sample: Aman", "Try sample: Neha"]:
-        assert f"{label} <span>Coming soon</span>" in response.text
+    for link in ["/auth/login", "/samples/aman", "/samples/neha"]:
+        assert f'href="{link}"' in response.text
 
 
 def test_stylesheet_link_has_a_version_and_loads():

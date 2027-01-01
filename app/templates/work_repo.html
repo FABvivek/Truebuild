@@ -1,4 +1,4 @@
-{# One repo's card, loaded into work.html #}
+{# One repo's card, loaded into work.html for real users and samples #}
 {% if error %}
 <h2>{{ name }}</h2>
 <p class="message error" role="alert">{{ error }}</p>
@@ -19,7 +19,7 @@
 <p class="message">This repository is empty, so there is nothing to read yet.</p>
 {% else %}
 <dl class="stats">
-  <div><dt>Commits by {{ github_login }}</dt><dd>{{ summary.own_commits }} <small>of {{ summary.commits_read }} read</small></dd></div>
+  <div><dt>Commits by {{ candidate }}</dt><dd>{{ summary.own_commits }} <small>of {{ summary.commits_read }} read</small></dd></div>
   <div><dt>Lines they added</dt><dd>{{ "{:,}".format(summary.own_lines_added) }}</dd></div>
   <div><dt>Files in the project</dt><dd>{{ "{:,}".format(summary.file_count) }}</dd></div>
   <div><dt>Stars</dt><dd>{{ "{:,}".format(repo.stars) }}</dd></div>
@@ -34,7 +34,7 @@
 </p>
 
 {% if summary.recent_commits %}
-<h3>Newest commits by {{ github_login }}</h3>
+<h3>Newest commits by {{ candidate }}</h3>
 <ul class="commits">
   {% for commit in summary.recent_commits %}
   <li>
@@ -58,7 +58,7 @@
 <p class="note">Showing {{ summary.recent_commits | length }} of {{ summary.own_work_count }}. Merge commits are left out.</p>
 {% endif %}
 {% else %}
-<p class="message">We found no commits linked to {{ github_login }} here. This can happen when commits were made with an email that is not added to their GitHub account.</p>
+<p class="message">We found no commits linked to {{ candidate }} here. This can happen when commits were made with an email that is not added to their GitHub account.</p>
 {% endif %}
 {% endif %}
 {% endif %}

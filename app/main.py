@@ -14,6 +14,7 @@ from app.db import database_status
 from app.errors import AppError
 from app.pages import templates
 from app.repo_summary import summarize
+from app.samples import SAMPLES
 
 APP_DIR = Path(__file__).parent
 MAX_PICKS = 2
@@ -94,7 +95,11 @@ def show_work(request: Request):
         return _back_to_sign_in()
     if not session["selected_repos"]:
         return RedirectResponse("/repos", 303)
-    context = {"github_login": session["github_login"], "repo_names": session["selected_repos"]}
+    repos = [
+        {"name": name, "url": f"/work/{number}"}
+        for number, name in enumerate(session["selected_repos"], start=1)
+    ]
+    context = {"candidate": session["github_login"], "repos": repos, "is_sample": False}
     return templates.TemplateResponse(request, "work.html", context)
 
 
@@ -108,12 +113,24 @@ def show_repo_work(request: Request, number: int):
         raise AppError("That repository is not one of your picks.", 404)
 
     name, login = session["selected_repos"][number - 1], session["github_login"]
-    context = {"name": name, "github_login": login}
-    try:
-        context["summary"] = summarize(github_client.get_repo_data(name, login), login)
-    except AppError as error:
-        context["error"] = error.message  # Shown inside the card, with "Try again"
-    return templates.TemplateResponse(request, "work_repo.html", context)
+    return _repo_card(request, name, login, lambda: github_client.get_repo_data(name, login))
+
+
+@app.get("/samples/{sample_id}")
+def show_sample(request: Request, sample_id: str):
+    """The same page as /work, for a made-up candidate. No sign-in needed."""
+    sample = _find_sample(sample_id)
+    repos = [{"name": sample["repo"], "url": f"/samples/{sample_id}/repo"}]
+    context = {"candidate": sample["name"], "repos": repos, "is_sample": True}
+    return templates.TemplateResponse(request, "work.html", context)
+
+
+@app.get("/samples/{sample_id}/repo")
+def show_sample_repo(request: Request, sample_id: str):
+    sample = _find_sample(sample_id)
+    return _repo_card(
+        request, sample["repo"], sample["name"], lambda: github_client.get_sample_data(sample_id)
+    )
 
 
 @app.get("/health")
@@ -124,6 +141,22 @@ def health():
         "github_token_set": bool(settings.github_token),
         "database": database_status(),
     }
+
+
+def _find_sample(sample_id):
+    if sample_id not in SAMPLES:
+        raise AppError(f'We have no sample called "{sample_id}". Try Aman or Neha on the home page.', 404)
+    return SAMPLES[sample_id]
+
+
+def _repo_card(request, name, candidate, read_data):
+    """Real users and samples both end here, so they get the same facts and page."""
+    context = {"name": name, "candidate": candidate}
+    try:
+        context["summary"] = summarize(read_data())
+    except AppError as error:
+        context["error"] = error.message  # Shown inside the card, with "Try again"
+    return templates.TemplateResponse(request, "work_repo.html", context)
 
 
 def _back_to_sign_in():

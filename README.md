@@ -2,7 +2,7 @@
 
 Turns a candidate's real GitHub work into a skill profile a recruiter can check in under 2 minutes.
 
-**Status:** in development. Signing in with GitHub (or with a key in your GitHub bio as a backup), choosing repositories and seeing what we read from them work. The skill profile and the sample profiles are not built yet.
+**Status:** in development. Signing in with GitHub (or with a key in your GitHub bio as a backup), choosing repositories and seeing what we read from them work. Both sample candidates work too. The skill profile is not built yet.
 
 ## Setup (Windows PowerShell)
 
@@ -80,6 +80,17 @@ After someone saves their picks, `/work` shows these facts. Each repository load
 .venv\Scripts\python -m app.github_client OWNER/REPO CANDIDATE
 ```
 
+## Sample candidates
+
+Aman and Neha are made-up people. `/samples/aman` and `/samples/neha` need no sign-in, and read these demo repositories live, using the same code and pages as real users:
+
+| Sample | Repository | Commits matched by |
+|---|---|---|
+| Aman | `truebuild-demo/fastapi-realworld-example-app` | `aman@example.com` |
+| Neha | `truebuild-demo/expense-notes` | `neha@example.com` |
+
+The list is in `app/samples.py`. Real users are always matched by GitHub login, never by email.
+
 ## Deploy on Vercel
 
 1. Import the GitHub repo in Vercel. It finds the FastAPI app in `app/main.py`, so no start command is needed.
@@ -92,7 +103,7 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 ## Known limits
 
 - No GitHub analysis exists yet, so the app cannot assess anyone.
-- Both sample buttons are marked "Coming soon" and do nothing.
+- The samples match commits by author email, because their demo commits are not linked to GitHub accounts. Emails can be faked, so this is used only for the two fixed samples, and both pages say "ownership not verified".
 - Only the 100 most recently updated repositories are listed, and only ones the user owns, not their organisations'.
 - The limit of 10 bio key checks is per browser. Clearing cookies gets around it, so it prevents accidents rather than deliberate abuse of our GitHub request limit.
 - Only the newest 200 commits on the default branch are read, so older work is not counted. The result says when this happens.

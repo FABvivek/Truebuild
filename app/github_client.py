@@ -16,6 +16,7 @@ import httpx
 from app import cache
 from app.config import settings
 from app.errors import AppError
+from app.samples import SAMPLES
 
 MAX_REPOS = 100  # The most GitHub returns in one page
 MAX_COMMITS = 200
@@ -176,7 +177,33 @@ def get_public_repos(login):
 # Everything we need to know about one repo
 
 
-def get_repo_data(full_name, candidate_login):
+def get_repo_data(full_name, login):
+    """Read a repo for a real user. Only commits linked to their GitHub login are theirs.
+
+    We never match real users by email: anyone can put any email in a commit.
+    """
+
+    def is_candidate(commit):
+        author = commit["author_login"]  # None when no GitHub account is linked
+        return author is not None and author.lower() == login.lower()
+
+    return _read_repo(full_name, f"login:{login.lower()}", is_candidate)
+
+
+def get_sample_data(sample_id):
+    """Read the repo of one of our two fixed samples, matching commits by exact email.
+
+    This takes a sample's ID, not an email, so it cannot be used for anyone else.
+    """
+    sample = SAMPLES[sample_id]
+
+    def is_candidate(commit):
+        return commit["author_email"] == sample["email"]
+
+    return _read_repo(sample["repo"], f"sample:{sample_id}", is_candidate)
+
+
+def _read_repo(full_name, candidate_key, is_candidate):
     """Return a repo's details, files and commits, from our cache if it is fresh.
 
     A commit's "files" is None when we did not fetch it, which is not the same as
@@ -185,17 +212,18 @@ def get_repo_data(full_name, candidate_login):
     if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", full_name):
         raise NotFound(f"{full_name} is not a valid repository name.", 404)
 
+    # Each candidate has their own copy, because it marks which commits are theirs.
     # Raise the version when the saved data changes shape, so old results are not used.
-    cache_key = f"repo:v2:{full_name}:{candidate_login}".lower()
+    cache_key = f"repo:v3:{full_name.lower()}:{candidate_key}"
     data = cache.get(cache_key)
     if data is None:
-        data, complete = _fetch_repo_data(full_name, candidate_login)
+        data, complete = _fetch_repo_data(full_name, is_candidate)
         if complete:  # Do not save a result with failed requests: try them again next time
             cache.save(cache_key, data)
     return data
 
 
-def _fetch_repo_data(full_name, candidate_login):
+def _fetch_repo_data(full_name, is_candidate):
     details = _get_details(full_name)
     full_name = details["full_name"]  # The new name, if the repo was renamed
     warnings = []
@@ -210,12 +238,12 @@ def _fetch_repo_data(full_name, candidate_login):
         if truncated:
             warnings.append("This repository is too large for GitHub to list every file.")
 
+    for commit in commits:
+        commit["by_candidate"] = is_candidate(commit)
+
     # Merge commits repeat changes from other commits, so we skip them.
     chosen = [
-        commit
-        for commit in commits
-        if (commit["author_login"] or "").lower() == candidate_login.lower()
-        and not commit["is_merge"]
+        commit for commit in commits if commit["by_candidate"] and not commit["is_merge"]
     ][:MAX_COMMITS_WITH_FILES]
     failed = _add_changed_files(full_name, chosen)
     if failed:
@@ -397,7 +425,7 @@ if __name__ == "__main__":
     except AppError as error:
         raise SystemExit(error.message)
     repo = result["details"]
-    own = [c for c in result["commits"] if (c["author_login"] or "").lower() == sys.argv[2].lower()]
+    own = [commit for commit in result["commits"] if commit["by_candidate"]]
     print(f"Repo:            {repo['full_name']}")
     print(f"Stars:           {repo['stars']}")
     print(f"Last push:       {repo['pushed_at']}")
