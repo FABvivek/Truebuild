@@ -1,3 +1,5 @@
+import re
+
 from fastapi.testclient import TestClient
 
 from app.config import settings
@@ -17,8 +19,9 @@ def test_home_page_shows_sign_in_and_marks_samples_as_coming_soon():
         assert f"{label} <span>Coming soon</span>" in response.text
 
 
-def test_stylesheet_loads():
-    assert client.get("/static/style.css").status_code == 200
+def test_stylesheet_link_has_a_version_and_loads():
+    link = re.search(r'href="(/static/style\.css\?v=\w{8})"', client.get("/").text).group(1)
+    assert client.get(link).status_code == 200
 
 
 def test_home_page_loads_when_database_is_down(monkeypatch):

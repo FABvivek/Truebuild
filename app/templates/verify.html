@@ -10,10 +10,13 @@
 <p class="message error" role="alert">We did not find the key in your bio. GitHub may take a minute to update, so please wait and try again.</p>
 {% endif %}
 
-<p class="key"><code id="key">{{ check.key }}</code> <button type="button" id="copy-key">Copy key</button></p>
-<p id="copy-status" role="status"></p>
+<div class="card key">
+  <code id="key">{{ check.key }}</code>
+  <button type="button" id="copy-key">Copy key</button>
+  <span id="copy-status" role="status"></span>
+</div>
 
-<ol>
+<ol class="steps">
   <li>Copy the key above.</li>
   <li>Open your <a href="https://github.com/settings/profile" target="_blank" rel="noopener">GitHub profile settings</a>.</li>
   <li>Paste the key anywhere in your <strong>Bio</strong>. You can keep the text that is already there.</li>
@@ -26,8 +29,8 @@
   <button class="primary">Check my profile</button>
 </form>
 {% endif %}
-<p><a href="/auth/login">Sign in with GitHub instead</a></p>
 <p class="note">This key works only in this browser. It expires in about {{ check.minutes_left }} min. Checks left: {{ attempts_left }}.</p>
+<p><a href="/auth/login">Sign in with GitHub instead</a></p>
 
-<script src="/static/copy.js" defer></script>
+<script src="{{ static_url('copy.js') }}" defer></script>
 {% endblock %}

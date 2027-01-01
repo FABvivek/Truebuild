@@ -1,20 +1,36 @@
 {% extends "base.html" %}
 
+{% block main_class %}wrap home{% endblock %}
+
 {% block content %}
-<h1>TrueBuild</h1>
-<p class="pitch">Turn a candidate's real GitHub work into a skill profile a recruiter can check in under 2 minutes.</p>
+<section>
+  <h1>See the real work behind a GitHub profile</h1>
+  <p class="pitch">Turn a candidate's real GitHub work into a skill profile a recruiter can check in under 2 minutes.</p>
 
-<div class="actions">
-  {% if has_session %}
-  <a class="button primary" href="/repos">Continue to your repositories</a>
-  <form method="post" action="/auth/logout"><button>Sign out</button></form>
-  {% else %}
-  <a class="button primary" href="/auth/login">Sign in with GitHub</a>
-  {% endif %}
-  <button disabled>Try sample: Aman <span>Coming soon</span></button>
-  <button disabled>Try sample: Neha <span>Coming soon</span></button>
-</div>
+  <div class="actions">
+    {% if has_session %}
+    <a class="button primary" href="/repos">Continue to your repositories</a>
+    <form method="post" action="/auth/logout"><button>Sign out</button></form>
+    {% else %}
+    <a class="button primary" href="/auth/login">Sign in with GitHub</a>
+    {% endif %}
+  </div>
+  <p class="note">We ask GitHub for no extra permissions and only read your public data.</p>
 
-<p class="note">We ask GitHub for no extra permissions and only read your public data.</p>
-<p class="note">Aman and Neha are made-up candidates, not real people.</p>
+  <h2>Or look at a sample</h2>
+  <div class="samples">
+    <button disabled>Try sample: Aman <span>Coming soon</span></button>
+    <button disabled>Try sample: Neha <span>Coming soon</span></button>
+  </div>
+  <p class="note">Aman and Neha are made-up candidates, not real people.</p>
+</section>
+
+<section class="card">
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li><strong>Sign in with GitHub</strong><br>This shows the account is yours.</li>
+    <li><strong>Pick 1 or 2 repositories</strong><br>Choose the work you want a recruiter to see.</li>
+    <li><strong>Share your skill profile</strong> <span class="tag">Coming soon</span><br>Each point will link to the code behind it.</li>
+  </ol>
+</section>
 {% endblock %}
