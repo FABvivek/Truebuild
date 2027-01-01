@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}Your GitHub work - TrueBuild{% endblock %}
+
+{% block account %}
+<form method="post" action="/auth/logout" class="account">
+  <span>{{ github_login }}</span>
+  <button>Sign out</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<h1>What we read from GitHub</h1>
+<p>These are plain facts about the work of <strong>{{ github_login }}</strong>, not a judgement. The skill profile is coming soon. <a href="/repos">Change repositories</a></p>
+
+{% for name in repo_names %}
+<section class="card work" hx-get="/work/{{ loop.index }}" hx-trigger="load, retry">
+  <h2>{{ name }}</h2>
+  <p class="loading" role="status">Reading from GitHub. A busy repository can take up to 30 seconds.</p>
+  <noscript><p class="message error">Turn on JavaScript to see this repository.</p></noscript>
+</section>
+{% endfor %}
+
+<script src="{{ static_url('htmx.min.js') }}" defer></script>
+<script src="{{ static_url('work.js') }}" defer></script>
+{% endblock %}

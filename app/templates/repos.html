@@ -20,7 +20,7 @@
 {% if error %}<p class="message error" role="alert">{{ error }}</p>{% endif %}
 
 {% if saved and not error %}
-<p class="message" role="status">Saved: {{ saved | join(", ") }}. The skill profile is coming soon.</p>
+<p class="message" role="status">Saved: {{ saved | join(", ") }}. <a href="/work">See what we read</a></p>
 {% endif %}
 
 {% if repos %}
@@ -43,7 +43,7 @@
   {% if list_is_full %}<p class="note">Showing your 100 most recently updated repositories.</p>{% endif %}
   <div class="save-bar">
     <span id="pick-count" role="status"></span>
-    <button class="primary">Save my choice</button>
+    <button class="primary">Save and continue</button>
   </div>
 </form>
 <script src="{{ static_url('repos.js') }}" defer></script>

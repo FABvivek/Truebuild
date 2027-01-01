@@ -2,7 +2,7 @@
 
 Turns a candidate's real GitHub work into a skill profile a recruiter can check in under 2 minutes.
 
-**Status:** in development. Signing in with GitHub (or with a key in your GitHub bio as a backup) and choosing repositories work. The skill profile and the sample profiles are not built yet.
+**Status:** in development. Signing in with GitHub (or with a key in your GitHub bio as a backup), choosing repositories and seeing what we read from them work. The skill profile and the sample profiles are not built yet.
 
 ## Setup (Windows PowerShell)
 
@@ -72,7 +72,9 @@ Both ways show that the visitor controls the GitHub account. They do not show wh
 
 ## What we read from GitHub
 
-`app/github_client.py` reads one public repository with the server's `GITHUB_TOKEN`: its details, stars, dates, fork parent, every file with its blob SHA, and the newest 200 commits. For up to 50 of the candidate's own commits, it also reads the changed files and patches. Results are saved in `github_cache` for 1 hour. To try it:
+`app/github_client.py` reads one public repository with the server's `GITHUB_TOKEN`: its details, stars, dates, fork parent, every file with its blob SHA, and the newest 200 commits. For up to 50 of the candidate's own commits, it also reads the changed files and patches. Results are saved in `github_cache` for 1 hour.
+
+After someone saves their picks, `/work` shows these facts. Each repository loads separately, because a busy one can take many seconds. Email addresses are never shown. To read a repository from the command line:
 
 ```powershell
 .venv\Scripts\python -m app.github_client OWNER/REPO CANDIDATE
@@ -102,7 +104,7 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 
 ## Stack
 
-FastAPI, Jinja2, httpx, and Postgres on Neon through psycopg. HTMX will be added when a feature needs it.
+FastAPI, Jinja2, httpx, and Postgres on Neon through psycopg. HTMX 2 loads the results page; its file is kept in `app/static/htmx.min.js` (0BSD licence).
 
 ## AI tools used
 

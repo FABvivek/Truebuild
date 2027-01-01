@@ -185,7 +185,8 @@ def get_repo_data(full_name, candidate_login):
     if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", full_name):
         raise NotFound(f"{full_name} is not a valid repository name.", 404)
 
-    cache_key = f"repo:{full_name}:{candidate_login}".lower()
+    # Raise the version when the saved data changes shape, so old results are not used.
+    cache_key = f"repo:v2:{full_name}:{candidate_login}".lower()
     data = cache.get(cache_key)
     if data is None:
         data, complete = _fetch_repo_data(full_name, candidate_login)
@@ -286,6 +287,7 @@ query($owner: String!, $name: String!, $count: Int!, $after: String) {
             nodes {
               oid
               url
+              messageHeadline
               authoredDate
               committedDate
               additions
@@ -328,6 +330,7 @@ def _read_commit(node):
     return {
         "sha": node["oid"],
         "url": node["url"],
+        "message": node["messageHeadline"],  # The first line only
         "author_login": user.get("login"),
         "author_email": author.get("email"),
         "authored_at": node["authoredDate"],

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app import auth, github_client, key_checks, sessions
@@ -13,6 +13,7 @@ from app.config import settings
 from app.db import database_status
 from app.errors import AppError
 from app.pages import templates
+from app.repo_summary import summarize
 
 APP_DIR = Path(__file__).parent
 MAX_PICKS = 2
@@ -82,7 +83,37 @@ def save_repos(request: Request, picked: list[str] = Form(default=[])):
         return _repos_page(request, session, repos, [], message)
 
     sessions.save_selected_repos(request, picked)
-    return RedirectResponse("/repos", 303)
+    return RedirectResponse("/work", 303)
+
+
+@app.get("/work")
+def show_work(request: Request):
+    """Open at once. The page then loads each repo from the route below."""
+    session = sessions.get_session(request)
+    if session is None:
+        return _back_to_sign_in()
+    if not session["selected_repos"]:
+        return RedirectResponse("/repos", 303)
+    context = {"github_login": session["github_login"], "repo_names": session["selected_repos"]}
+    return templates.TemplateResponse(request, "work.html", context)
+
+
+@app.get("/work/{number}")
+def show_repo_work(request: Request, number: int):
+    """Return the card for the visitor's 1st or 2nd pick, never for any other repo."""
+    session = sessions.get_session(request)
+    if session is None:
+        return Response(headers={"HX-Redirect": "/"})  # Tells HTMX to open the home page
+    if not 1 <= number <= len(session["selected_repos"]):
+        raise AppError("That repository is not one of your picks.", 404)
+
+    name, login = session["selected_repos"][number - 1], session["github_login"]
+    context = {"name": name, "github_login": login}
+    try:
+        context["summary"] = summarize(github_client.get_repo_data(name, login), login)
+    except AppError as error:
+        context["error"] = error.message  # Shown inside the card, with "Try again"
+    return templates.TemplateResponse(request, "work_repo.html", context)
 
 
 @app.get("/health")

@@ -18,6 +18,7 @@ def make_commit(number, login="test-user", parents=1):
     return {
         "oid": f"commit-{number}",
         "url": f"https://github.com/{REPO}/commit/commit-{number}",
+        "messageHeadline": f"Change {number}",
         "authoredDate": "2027-01-01T10:00:00Z",
         "committedDate": "2027-01-01T10:05:00Z",
         "additions": number,
@@ -113,6 +114,7 @@ def test_reads_details_files_and_commits(github):
     assert data["warnings"] == []
 
     commit = data["commits"][0]
+    assert commit["message"] == "Change 1"
     assert commit["author_login"] == "test-user"
     assert commit["author_email"] == "dev@example.com"
     assert commit["authored_at"] == "2027-01-01T10:00:00Z"
