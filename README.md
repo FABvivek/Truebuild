@@ -1,8 +1,8 @@
 # TrueBuild
 
-Turns a candidate's real GitHub work into a skill profile a recruiter can check in under 2 minutes.
+Turns a candidate's real GitHub work, in any common programming language, into a report a recruiter can check in under 2 minutes.
 
-**Status:** in development. Signing in with GitHub (or with a key in your GitHub bio as a backup), choosing repositories and seeing what we read from them work. So do the two sample candidates, and the skill report that opens through a share link.
+A candidate signs in with GitHub and picks up to two repositories. TrueBuild checks them for copied work, scores the candidate's own code out of 100, and makes a share link where every point and flag links to its evidence. To see it without signing in, open the two sample candidates or `/compare`.
 
 ## Setup (Windows PowerShell)
 
@@ -72,9 +72,9 @@ Both ways show that the visitor controls the GitHub account. They do not show wh
 
 ## What we read from GitHub
 
-`app/github_client.py` reads one public repository with the server's `GITHUB_TOKEN`: its details, stars, dates, fork parent, every file with its blob SHA, and the newest 200 commits. For up to 50 of the candidate's own commits, it also reads the changed files and patches. Results are saved in `github_cache` for 1 hour.
+`app/github_client.py` reads one public repository with the server's `GITHUB_TOKEN`: its details, stars, dates, fork parent, every file with its blob SHA, and the newest 200 commits. For up to 50 of the candidate's own commits, it also reads the changed files and patches. Results are saved in `github_cache` for 1 hour. They include the commit authors' public email addresses, which are never shown.
 
-After someone saves their picks, `/work` shows a report for each repository, with these facts at the end. Two repositories are never averaged. Each one loads separately, because a busy one can take many seconds. Email addresses are never shown. To read a repository from the command line:
+After someone saves their picks, `/work` shows a report for each repository, with these facts at the end. Two repositories are never averaged. Each one loads separately, because a busy one can take many seconds. To read a repository from the command line:
 
 ```powershell
 .venv\Scripts\python -m app.github_client OWNER/REPO CANDIDATE
@@ -178,7 +178,7 @@ Aman and Neha are made-up people. `/samples/aman` and `/samples/neha` need no si
 | Aman | `truebuild-demo/fastapi-realworld-example-app` | `aman@example.com` |
 | Neha | `truebuild-demo/expense-notes` | `neha@example.com` |
 
-The list is in `app/samples.py`. Real users are always matched by GitHub login, never by email.
+The list is in `app/samples.py`. Real users are always matched by GitHub login, never by email, because commit emails can be faked.
 
 ## Deploy on Vercel
 
@@ -191,27 +191,9 @@ Local files do not persist on Vercel, so sessions, cached data and results belon
 
 ## Known limits
 
-- Anyone with a share link can open the report until it expires after 30 days. The candidate cannot delete it earlier yet.
-- The tech stack shows what a project lists, not what its code uses. Technologies added without a dependency file are missed. So are indirect dependencies, Gradle version catalogs (`libs.versions.toml`) and packages added only through a Maven parent.
-- A GitHub search picks which earlier repositories we compare, preferring the same name and then more stars, because popular projects are copied more often. This uses the stars of the other repositories, never the candidate's.
-- The samples match commits by author email, because their demo commits are not linked to GitHub accounts. Emails can be faked, so this is used only for the two fixed samples, and both pages say "ownership not verified".
-- Only the 100 most recently updated repositories are listed, and only ones the user owns, not their organisations'.
-- The limit of 10 bio key checks is per browser. Clearing cookies gets around it, so it prevents accidents rather than deliberate abuse of our GitHub request limit.
-- Only the newest 200 commits on the default branch are read, so older work is not counted. The result says when this happens.
-- Commits are matched to the candidate by GitHub username. Commits made with an email that is not linked to their account are not counted as theirs.
-- Merge commits are listed, but their files are not read.
-- Saved GitHub results include commit authors' public email addresses. They are ignored after 1 hour, and deleted the next time a result is saved.
-- The copied files check finds only exact copies. Editing a file, even by one character, hides the match.
-- It can miss an original that has a different name, is not among the 5 repositories compared, or has changed its files since. Private repositories and other sites are not searched.
-- The score measures how much evidence we can see, not code quality or talent. The thresholds are our own judgement and have not been tested against hiring results.
-- Only the newest 50 of the candidate's commits are read for the score. Very large file changes are not shown by GitHub, so they earn nothing. The result says when this happens.
-- A notebook's score uses all the code in it now, even if someone else wrote part of it, and its active days include days when only the outputs changed. At most 10 notebooks are read.
-- A language whose file extension is not in our list is not scored.
-- HTML and CSS count as code, so a page exported from a design tool can earn points.
-- Commit dates come from Git and can be changed by the author. Days are counted in UTC.
-- A match does not say why files are the same. Forks, shared templates and work moved between accounts also match, so a person should always look.
-- If the database is down, the home page still loads, but features that need saved data will not work.
-- Sessions last 24 hours. Expired ones are deleted the next time someone signs in.
+- **We can miss work.** We read only the newest 200 commits, and score the newest 50 by the candidate. Commits must be linked to their GitHub account.
+- **We can miss copies.** Only exact copies are found, in up to 5 older public repositories. A match can also have a fair reason, such as a shared template, so a person should always look.
+- **The score shows evidence, not talent.** It measures the work we can see, not code quality. The point limits are our own judgement and have not been tested against hiring results.
 
 ## Stack
 
@@ -219,4 +201,4 @@ FastAPI, Jinja2, httpx, and Postgres on Neon through psycopg. HTMX 2 loads the r
 
 ## AI tools used
 
-- Claude Code: planning before the event, and help writing codes.
+- Claude Code: planning before the event, and help writing code.
