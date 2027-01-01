@@ -11,7 +11,8 @@
 {% endmacro %}
 
 {% block content %}
-<section>
+<section class="hero">
+  <div>
   <h1>See the real work behind a GitHub profile</h1>
   <p class="pitch">TrueBuild helps recruiters check what a candidate has really built, in under 2 minutes.</p>
   <div class="actions">
@@ -23,6 +24,8 @@
     {% endif %}
   </div>
   <p class="note">We ask GitHub for no extra permissions and only read your public data.</p>
+  </div>
+  {% include "hero_art.html" %}
 </section>
 
 <section>

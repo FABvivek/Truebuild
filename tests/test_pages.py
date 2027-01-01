@@ -33,6 +33,13 @@ def test_pages_load_nothing_from_other_sites(client):
     assert "http" not in CSS
 
 
+def test_logo_loads_on_every_page(client):
+    link = re.search(r'<img src="(/static/logo\.svg\?v=\w{8})" alt=""', client.get("/samples/aman").text).group(1)
+    response = client.get(link)
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+
+
 def test_motion_is_short_and_can_be_turned_off():
     assert all(int(ms) <= 400 for ms in re.findall(r"(\d+)ms", CSS))
     assert "prefers-reduced-motion: reduce" in CSS

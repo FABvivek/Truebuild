@@ -57,7 +57,7 @@ main.narrow { max-width: 46rem; }
 
 .top { border-bottom: 1px solid var(--line); }
 .top .wrap { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4rem; }
-.brand { color: var(--text); font-weight: 700; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 0.75rem; color: var(--text); font-weight: 700; text-decoration: none; }
 .account { display: flex; align-items: center; gap: 1rem; min-width: 0; }
 .account span { overflow: hidden; color: var(--muted); font: 0.875rem var(--mono); text-overflow: ellipsis; white-space: nowrap; }
 .account button { flex: none; min-height: 2.75rem; padding: 0.375rem 1rem; }
@@ -135,6 +135,17 @@ summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text
 
 .home h1 { max-width: 14ch; font-size: clamp(3rem, 10vw, 6.5rem); }
 .home section + section { margin-top: clamp(3.5rem, 9vw, 6rem); }
+
+.hero-art { display: none; width: 100%; fill: none; stroke-linecap: round; }
+.hero-art .sheet { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+.hero-art .link { stroke: var(--control); stroke-dasharray: 2 7; stroke-width: 1.5; }
+.hero-art .code { stroke: var(--muted); stroke-width: 8; }
+.hero-art .code.dim { stroke: var(--line); }
+.hero-art .branch { stroke: var(--control); stroke-width: 2; }
+.hero-art .commit { fill: var(--page); stroke: var(--text); stroke-width: 3; }
+.hero-art .seal { fill: var(--text); stroke: var(--page); stroke-width: 10; }
+.hero-art .tick { stroke: var(--page); stroke-width: 7; }
+.hero-art .dots { fill: var(--page); }
 
 .samples { margin: 0 0 1rem; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
 .samples a { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.25rem 1.5rem; padding: 1.25rem 0; border-top: 1px solid var(--line); color: var(--text); text-decoration: none; transition: background-color 150ms, padding 150ms; }
@@ -250,6 +261,8 @@ code { font: 0.9375rem var(--mono); }
 /* Wider screens */
 
 @media (min-width: 56rem) {
+  .hero { display: grid; grid-template-columns: 1.35fr 1fr; align-items: center; gap: 3rem; }
+  .hero-art { display: block; }
   .result { grid-template-columns: 15rem 1fr; align-items: start; padding-bottom: 3.5rem; }
   .part { grid-template-columns: 15rem 1fr; padding: 2.5rem 0; }
   .tech { grid-template-columns: 1fr 1fr; }
