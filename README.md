@@ -2,6 +2,8 @@
 
 Turns a candidate's real GitHub work, in any common programming language, into a report a recruiter can check in under 2 minutes.
 
+**Live site:** https://truebuild-ten.vercel.app
+
 A candidate signs in with GitHub and picks up to two repositories. TrueBuild checks them for copied work, scores the candidate's own code out of 100, and makes a share link where every point and flag links to its evidence. To see it without signing in, open the two sample candidates or `/compare`.
 
 ## Setup (Windows PowerShell)
